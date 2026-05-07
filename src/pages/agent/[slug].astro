@@ -1,0 +1,85 @@
+---
+import Base from "../../layouts/Base.astro";
+import Database from "better-sqlite3";
+import path from "node:path";
+
+export const prerender = false;
+
+const { slug } = Astro.params;
+if (!slug) return Astro.redirect("/explore");
+
+const dbPath = path.resolve(process.cwd(), "data.db");
+const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+
+const agent = db
+  .prepare(`SELECT id, slug, title, agent_type, bio, birth_year, death_year, nationality FROM ec_agents WHERE slug = ? AND status = 'published' AND deleted_at IS NULL`)
+  .get(slug) as
+  | { id: string; slug: string; title: string; agent_type: string; bio: string | null; birth_year: number | null; death_year: number | null; nationality: string | null }
+  | undefined;
+
+if (!agent) {
+  db.close();
+  return new Response("Agent not found", { status: 404 });
+}
+
+const works = db
+  .prepare(`
+    SELECT w.id, w.slug, w.title, w.year, w.medium, c.role
+    FROM ec_contributions c
+    JOIN ec_works w ON w.id = c.work
+    WHERE c.agent = ? AND c.status = 'published' AND c.deleted_at IS NULL AND w.status = 'published' AND w.deleted_at IS NULL
+    ORDER BY w.year ASC
+  `)
+  .all(agent.id) as Array<{ id: string; slug: string; title: string; year: number | null; medium: string; role: string }>;
+
+db.close();
+
+const lifespan = agent.birth_year
+  ? agent.death_year
+    ? `${agent.birth_year}–${agent.death_year}`
+    : `b. ${agent.birth_year}`
+  : null;
+---
+
+<Base title={`${agent.title} — Masparklit`} description={agent.bio ?? undefined}>
+  <main>
+    <div class="work-meta">
+      <span class="badge">{agent.agent_type}</span>
+      {lifespan && <span class="dim">{lifespan}</span>}
+      {agent.nationality && <><span class="dim sep">·</span><span class="dim">{agent.nationality}</span></>}
+    </div>
+    <h1 class="page-title">{agent.title}</h1>
+    {agent.bio && <p class="page-subtitle">{agent.bio}</p>}
+
+    <h2 class="section-title">Works</h2>
+    <div class="works-list">
+      {works.map((w) => (
+        <a href={`/work/${w.slug}`} class="work-row">
+          <span class="badge badge--muted">{w.medium}</span>
+          <span class="work-title">{w.title}</span>
+          <span class="dim work-year">{w.year ?? ""}</span>
+          <span class="dim work-role">{w.role}</span>
+        </a>
+      ))}
+      {works.length === 0 && <p class="empty">No works recorded yet.</p>}
+    </div>
+  </main>
+
+  <style>
+    .work-meta { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; font-size: 0.85rem; }
+    .dim { color: var(--dim); }
+    .sep { margin: 0 0.2rem; }
+    .section-title { margin-top: 2.5rem; font-size: 1.25rem; }
+    .works-list { display: flex; flex-direction: column; gap: 0.4rem; }
+    .work-row {
+      display: grid; grid-template-columns: auto 1fr auto auto; gap: 0.75rem; align-items: center;
+      padding: 0.85rem 1rem; border: 1px solid var(--line); border-radius: 0.5rem;
+      background: var(--bg-2); color: var(--fg);
+    }
+    .work-row:hover { border-color: var(--accent); text-decoration: none; }
+    .work-title { font-weight: 600; }
+    .work-year { font-variant-numeric: tabular-nums; font-size: 0.85rem; }
+    .work-role { font-size: 0.8rem; font-style: italic; }
+    .empty { color: var(--dim); padding: 2rem; text-align: center; }
+  </style>
+</Base>

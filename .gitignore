@@ -1,0 +1,30 @@
+# Astro
+dist/
+.astro/
+
+# Dependencies
+node_modules/
+
+# EmDash
+data.db
+data.db-journal
+data.db-shm
+data.db-wal
+uploads/
+
+# Cloudflare
+.wrangler/
+.dev.vars
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea/

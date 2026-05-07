@@ -1,0 +1,197 @@
+---
+import Base from "../../layouts/Base.astro";
+import { getAllWorks } from "../../lib/db";
+import { currentUser } from "../../lib/auth";
+
+export const prerender = false;
+
+const user = currentUser(Astro);
+const works = getAllWorks();
+const worksJson = JSON.stringify(
+  works.map((w) => ({ slug: w.slug, title: w.title, year: w.year, medium: w.medium, summary: w.summary })),
+);
+const { slug } = Astro.params;
+---
+
+<Base title="List — Masparklit">
+  <main data-list-id={slug} data-works={worksJson}>
+    {!user ? (
+      <section class="signin-cta">
+        <h1 class="page-title">Sign in to view lists.</h1>
+        <a href={`/signin?return=${encodeURIComponent(`/lists/${slug}`)}`} class="cta-button">Sign in</a>
+      </section>
+    ) : (
+      <>
+        <a href="/me" class="back">← Back to My Lineage</a>
+        <div id="list-header">
+          <h1 class="page-title" id="list-title">Loading…</h1>
+          <p class="page-subtitle" id="list-meta"></p>
+        </div>
+        <div class="actions">
+          <button type="button" id="play-btn" class="cta" hidden>▶ Play through</button>
+          <button type="button" id="delete-btn" class="danger" hidden>Delete list</button>
+        </div>
+        <div id="list-items" class="list-items"></div>
+        <div id="play-mode" class="play-mode" hidden></div>
+      </>
+    )}
+  </main>
+
+  <style>
+    .signin-cta { padding: 4rem 0; }
+    .cta-button {
+      display: inline-block; padding: 0.7rem 1.5rem; border-radius: 0.5rem;
+      background: var(--accent); color: var(--bg); font-weight: 600; text-decoration: none;
+    }
+    .back { color: var(--dim); font-size: 0.85rem; }
+    .actions { display: flex; gap: 0.6rem; margin: 1rem 0 1.5rem; }
+    .cta {
+      padding: 0.5rem 1rem; border-radius: 0.4rem;
+      background: var(--accent); color: var(--bg); border: none;
+      cursor: pointer; font: inherit; font-weight: 600;
+    }
+    .danger {
+      padding: 0.5rem 1rem; border-radius: 0.4rem;
+      background: transparent; color: var(--dim); border: 1px solid var(--line);
+      cursor: pointer; font: inherit;
+    }
+    .danger:hover { color: #fb7185; border-color: #fb7185; }
+
+    .list-items { display: flex; flex-direction: column; gap: 0.6rem; }
+    .item-row {
+      display: grid; grid-template-columns: 1.5rem auto 1fr auto auto; gap: 0.75rem; align-items: center;
+      padding: 0.85rem 1rem; border: 1px solid var(--line); border-radius: 0.5rem;
+      background: var(--bg-2);
+    }
+    .item-num { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 0.78rem; }
+    .item-row a { color: var(--fg); font-weight: 600; }
+    .item-row .meta { color: var(--dim); font-size: 0.8rem; }
+    .item-row button {
+      background: transparent; border: none; color: var(--dim);
+      cursor: pointer; padding: 0.3rem 0.5rem; font: inherit;
+    }
+    .item-row button:hover { color: #fb7185; }
+
+    .play-mode { padding: 3rem 2rem; border: 1px solid var(--accent); border-radius: 1rem; background: var(--bg-2); }
+    .play-mode .play-step { color: var(--dim); font-size: 0.85rem; margin-bottom: 0.5rem; }
+    .play-mode .play-title { font-size: 2rem; font-weight: 700; margin: 0 0 1rem; }
+    .play-mode .play-summary { color: var(--muted); margin-bottom: 1.5rem; line-height: 1.6; }
+    .play-mode .play-controls { display: flex; gap: 0.6rem; }
+    .empty { color: var(--dim); padding: 3rem 1rem; text-align: center; font-style: italic; }
+  </style>
+
+  <script>
+    import { getListWithItems, removeFromList, deleteList, LIST_KIND_LABELS, UnauthorizedError } from "../../lib/viewer-state";
+
+    interface SeedWork { slug: string; title: string; year: number | null; medium: string; summary: string | null }
+
+    const main = document.querySelector<HTMLElement>("main");
+    if (main && document.getElementById("list-items")) {
+      const listId = main.dataset.listId!;
+      const works: SeedWork[] = JSON.parse(main.dataset.works || "[]");
+      const bySlug = new Map(works.map((w) => [w.slug, w]));
+
+      const titleEl = document.getElementById("list-title")!;
+      const metaEl = document.getElementById("list-meta")!;
+      const itemsEl = document.getElementById("list-items")!;
+      const playBtn = document.getElementById("play-btn") as HTMLButtonElement;
+      const deleteBtn = document.getElementById("delete-btn") as HTMLButtonElement;
+      const playModeEl = document.getElementById("play-mode")!;
+
+      function escape(s: string): string {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      async function render() {
+        try {
+          const data = await getListWithItems(listId);
+          const list = data.list;
+          titleEl.textContent = list.title;
+          metaEl.textContent = `${LIST_KIND_LABELS[list.kind]} · ${list.itemCount} item${list.itemCount === 1 ? "" : "s"}`;
+          playBtn.hidden = data.items.length === 0;
+          deleteBtn.hidden = false;
+
+          if (data.items.length === 0) {
+            itemsEl.innerHTML = `<p class="empty">Empty list. <a href="/explore">Find some works</a> and add them.</p>`;
+            return;
+          }
+
+          itemsEl.innerHTML = data.items
+            .map((item, idx) => {
+              const w = bySlug.get(item.workSlug);
+              if (!w) return "";
+              return `
+                <div class="item-row">
+                  <span class="item-num">${idx + 1}</span>
+                  <span class="badge">${escape(w.medium)}</span>
+                  <a href="/work/${escape(w.slug)}">${escape(w.title)}</a>
+                  <span class="meta">${w.year ?? ""}</span>
+                  <button type="button" data-remove="${escape(w.slug)}" title="Remove">×</button>
+                </div>`;
+            })
+            .join("");
+
+          itemsEl.querySelectorAll<HTMLButtonElement>("[data-remove]").forEach((btn) =>
+            btn.addEventListener("click", async () => { await removeFromList(listId, btn.dataset.remove!); render(); }),
+          );
+        } catch (e) {
+          if (e instanceof UnauthorizedError) location.href = `/signin?return=${encodeURIComponent(location.pathname)}`;
+          else if ((e as Error).message?.includes("404")) {
+            titleEl.textContent = "List not found";
+            metaEl.textContent = "It may have been deleted.";
+          }
+        }
+      }
+
+      let playIndex = 0;
+      let cachedItems: { workSlug: string }[] = [];
+      async function renderPlay() {
+        try {
+          const data = await getListWithItems(listId);
+          cachedItems = data.items;
+          if (cachedItems.length === 0) return;
+          playIndex = Math.max(0, Math.min(playIndex, cachedItems.length - 1));
+          const w = bySlug.get(cachedItems[playIndex].workSlug);
+          if (!w) return;
+          playModeEl.innerHTML = `
+            <div class="play-step">${playIndex + 1} of ${cachedItems.length} · <span class="badge">${escape(w.medium)}</span> ${w.year ?? ""}</div>
+            <h2 class="play-title">${escape(w.title)}</h2>
+            ${w.summary ? `<p class="play-summary">${escape(w.summary)}</p>` : ""}
+            <div class="play-controls">
+              <a href="/work/${escape(w.slug)}" class="cta" style="text-decoration:none;display:inline-block;">Open work →</a>
+              ${playIndex > 0 ? `<button type="button" data-prev class="danger">← Previous</button>` : ""}
+              ${playIndex < cachedItems.length - 1 ? `<button type="button" data-next class="danger">Next →</button>` : `<button type="button" data-exit class="danger">Done</button>`}
+            </div>`;
+          playModeEl.querySelector("[data-prev]")?.addEventListener("click", () => { playIndex--; renderPlay(); });
+          playModeEl.querySelector("[data-next]")?.addEventListener("click", () => { playIndex++; renderPlay(); });
+          playModeEl.querySelector("[data-exit]")?.addEventListener("click", () => {
+            playModeEl.hidden = true;
+            (document.getElementById("list-header") as HTMLElement).style.display = "";
+            (document.querySelector(".actions") as HTMLElement).style.display = "";
+            (itemsEl as HTMLElement).style.display = "";
+          });
+        } catch (e) {
+          if (e instanceof UnauthorizedError) location.href = `/signin?return=${encodeURIComponent(location.pathname)}`;
+        }
+      }
+
+      playBtn.addEventListener("click", () => {
+        playIndex = 0;
+        playModeEl.hidden = false;
+        (document.getElementById("list-header") as HTMLElement).style.display = "none";
+        (document.querySelector(".actions") as HTMLElement).style.display = "none";
+        (itemsEl as HTMLElement).style.display = "none";
+        renderPlay();
+      });
+
+      deleteBtn.addEventListener("click", async () => {
+        if (!window.confirm("Delete this list? This can't be undone.")) return;
+        await deleteList(listId);
+        location.href = "/me";
+      });
+
+      window.addEventListener("masparklit:state-change", render);
+      render();
+    }
+  </script>
+</Base>

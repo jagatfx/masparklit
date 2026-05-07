@@ -1,0 +1,51 @@
+---
+import Base from "../layouts/Base.astro";
+import { currentUser } from "../lib/auth";
+
+export const prerender = false;
+
+const user = currentUser(Astro);
+const ret = Astro.url.searchParams.get("return") || "/me";
+
+if (user) {
+  return Astro.redirect(ret);
+}
+
+const adminUrl = `/_emdash/admin?return=${encodeURIComponent(ret)}`;
+---
+
+<Base title="Sign in — Masparklit">
+  <main>
+    <section class="signin-card">
+      <h1 class="page-title">Sign in to Masparklit</h1>
+      <p class="page-subtitle">
+        Tracking your lineage uses the same identity as the curator admin —
+        passkey-first, OAuth fallback. One account does both.
+      </p>
+      <a href={adminUrl} class="cta-button">Continue to sign in →</a>
+      <p class="hint">
+        New here? Use the same flow — choose "create account" if it's offered, or
+        click <a href="/_emdash/admin/setup">Setup</a> if this site has no admin yet.
+      </p>
+      <p class="hint">
+        Want to keep browsing without an account? <a href={ret}>Go back</a> — exploring the
+        graph and reading theory text doesn't require sign-in.
+      </p>
+    </section>
+  </main>
+
+  <style>
+    .signin-card {
+      max-width: 540px; margin: 4rem auto;
+      padding: 2.5rem; background: var(--bg-2);
+      border: 1px solid var(--line); border-radius: 1rem;
+    }
+    .cta-button {
+      display: inline-block; padding: 0.8rem 1.75rem; border-radius: 0.5rem;
+      background: var(--accent); color: var(--bg); font-weight: 600; text-decoration: none;
+      margin-top: 1rem; font-size: 1rem;
+    }
+    .cta-button:hover { filter: brightness(1.1); text-decoration: none; }
+    .hint { color: var(--dim); font-size: 0.85rem; margin-top: 1.25rem; }
+  </style>
+</Base>

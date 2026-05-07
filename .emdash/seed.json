@@ -1,0 +1,603 @@
+{
+  "$schema": "https://emdashcms.com/seed.schema.json",
+  "version": "1",
+  "meta": {
+    "name": "Masparklit",
+    "description": "Cross-medium cultural lineage. Curated knowledge graph of works, the agents who made them, and the rich edges of influence between them."
+  },
+  "collections": [
+    {
+      "slug": "works",
+      "label": "Works",
+      "labelSingular": "Work",
+      "description": "Films, books, games, music, and other creative works.",
+      "icon": "Film",
+      "supports": ["drafts", "revisions", "search"],
+      "fields": [
+        { "slug": "title", "label": "Title", "type": "string", "required": true, "searchable": true },
+        { "slug": "year", "label": "Year", "type": "integer" },
+        { "slug": "medium", "label": "Medium", "type": "select", "required": true, "options": { "choices": [
+          { "value": "film", "label": "Film" },
+          { "value": "book", "label": "Book" },
+          { "value": "game", "label": "Game" },
+          { "value": "tv", "label": "TV / Series" },
+          { "value": "music", "label": "Music / Album" },
+          { "value": "comic", "label": "Comic / Graphic Novel" },
+          { "value": "art", "label": "Visual Art" },
+          { "value": "essay", "label": "Essay / Article" },
+          { "value": "poem", "label": "Poem" },
+          { "value": "play", "label": "Play / Theater" },
+          { "value": "movement", "label": "Movement / Tradition" }
+        ]}},
+        { "slug": "summary", "label": "Summary", "type": "text", "searchable": true },
+        { "slug": "cover_image", "label": "Cover Image", "type": "image" },
+        { "slug": "technical_metadata", "label": "Technical Metadata", "type": "json" }
+      ]
+    },
+    {
+      "slug": "agents",
+      "label": "Agents",
+      "labelSingular": "Agent",
+      "description": "People, organizations, and groups who create works.",
+      "icon": "User",
+      "supports": ["drafts", "revisions", "search"],
+      "fields": [
+        { "slug": "title", "label": "Name", "type": "string", "required": true, "searchable": true },
+        { "slug": "agent_type", "label": "Type", "type": "select", "required": true, "options": { "choices": [
+          { "value": "person", "label": "Person" },
+          { "value": "organization", "label": "Organization" },
+          { "value": "group", "label": "Group / Movement" }
+        ]}},
+        { "slug": "bio", "label": "Bio", "type": "text", "searchable": true },
+        { "slug": "birth_year", "label": "Birth / Founded Year", "type": "integer" },
+        { "slug": "death_year", "label": "Death / Disbanded Year", "type": "integer" },
+        { "slug": "nationality", "label": "Nationality", "type": "string" },
+        { "slug": "portrait", "label": "Portrait", "type": "image" }
+      ]
+    },
+    {
+      "slug": "contributions",
+      "label": "Contributions",
+      "labelSingular": "Contribution",
+      "description": "Maps an agent to a work in a specific role.",
+      "icon": "Users",
+      "supports": ["revisions"],
+      "fields": [
+        { "slug": "title", "label": "Label", "type": "string", "required": true, "searchable": true },
+        { "slug": "work", "label": "Work", "type": "reference", "required": true, "options": { "collection": "works" }},
+        { "slug": "agent", "label": "Agent", "type": "reference", "required": true, "options": { "collection": "agents" }},
+        { "slug": "role", "label": "Role", "type": "string", "required": true },
+        { "slug": "context", "label": "Context", "type": "text" }
+      ]
+    },
+    {
+      "slug": "connections",
+      "label": "Connections",
+      "labelSingular": "Connection",
+      "description": "Directed influence edges between works.",
+      "icon": "GitBranch",
+      "supports": ["drafts", "revisions", "search"],
+      "fields": [
+        { "slug": "title", "label": "Label", "type": "string", "required": true, "searchable": true },
+        { "slug": "source_work", "label": "Source Work", "type": "reference", "required": true, "options": { "collection": "works" }},
+        { "slug": "target_work", "label": "Target Work (Influenced)", "type": "reference", "required": true, "options": { "collection": "works" }},
+        { "slug": "connection_type", "label": "Connection Type", "type": "select", "required": true, "options": { "choices": [
+          { "value": "influence", "label": "Influence" },
+          { "value": "adaptation", "label": "Adaptation" },
+          { "value": "homage", "label": "Homage / Reference" },
+          { "value": "remake", "label": "Remake" },
+          { "value": "sequel", "label": "Sequel / Continuation" },
+          { "value": "parody", "label": "Parody / Critique" },
+          { "value": "spiritual_successor", "label": "Spiritual Successor" },
+          { "value": "movement", "label": "Movement Membership" },
+          { "value": "stylistic", "label": "Stylistic Lineage" }
+        ]}},
+        { "slug": "theory", "label": "Theory", "type": "portableText", "searchable": true },
+        { "slug": "confidence", "label": "Confidence (0–100)", "type": "integer" }
+      ]
+    }
+  ],
+  "taxonomies": [],
+  "menus": [],
+  "widgetAreas": [],
+  "content": {
+    "works": [
+      {
+        "id": "metropolis",
+        "slug": "metropolis",
+        "status": "published",
+        "data": {
+          "title": "Metropolis",
+          "year": 1927,
+          "medium": "film",
+          "summary": "Fritz Lang's silent expressionist epic. The blueprint for nearly every dystopian future city — towering brutalist skyline, glittering elite above, mechanized labor below."
+        }
+      },
+      {
+        "id": "do-androids-dream",
+        "slug": "do-androids-dream-of-electric-sheep",
+        "status": "published",
+        "data": {
+          "title": "Do Androids Dream of Electric Sheep?",
+          "year": 1968,
+          "medium": "book",
+          "summary": "Philip K. Dick's novel about a bounty hunter and the androids who pass for human in a poisoned post-war Los Angeles. Empathy as the only line between species."
+        }
+      },
+      {
+        "id": "neuromancer",
+        "slug": "neuromancer",
+        "status": "published",
+        "data": {
+          "title": "Neuromancer",
+          "year": 1984,
+          "medium": "book",
+          "summary": "William Gibson's foundational cyberpunk novel. Coined 'cyberspace' and most of the genre's vocabulary in a single sweep."
+        }
+      },
+      {
+        "id": "blade-runner",
+        "slug": "blade-runner",
+        "status": "published",
+        "data": {
+          "title": "Blade Runner",
+          "year": 1982,
+          "medium": "film",
+          "summary": "Ridley Scott's neon-soaked adaptation of PKD. Defined the visual language of cyberpunk for the next forty years."
+        }
+      },
+      {
+        "id": "akira",
+        "slug": "akira",
+        "status": "published",
+        "data": {
+          "title": "Akira",
+          "year": 1988,
+          "medium": "film",
+          "summary": "Katsuhiro Otomo's anime adaptation of his own manga. Neo-Tokyo as crucible — biker gangs, telekinetic children, governments hiding their own gods."
+        }
+      },
+      {
+        "id": "ghost-in-the-shell",
+        "slug": "ghost-in-the-shell",
+        "status": "published",
+        "data": {
+          "title": "Ghost in the Shell",
+          "year": 1995,
+          "medium": "film",
+          "summary": "Mamoru Oshii's meditation on personhood in a networked body. Where does identity live when everything is replaceable?"
+        }
+      },
+      {
+        "id": "the-matrix",
+        "slug": "the-matrix",
+        "status": "published",
+        "data": {
+          "title": "The Matrix",
+          "year": 1999,
+          "medium": "film",
+          "summary": "The Wachowskis' synthesis of cyberpunk literature, anime, kung fu cinema, and millennial gnosticism into a single mainstream package."
+        }
+      },
+      {
+        "id": "deus-ex",
+        "slug": "deus-ex",
+        "status": "published",
+        "data": {
+          "title": "Deus Ex",
+          "year": 2000,
+          "medium": "game",
+          "summary": "Warren Spector and Ion Storm's immersive sim. A cyberpunk conspiracy where every mechanic is a way to ask 'whose side are you actually on?'"
+        }
+      },
+      {
+        "id": "old-man-and-the-sea",
+        "slug": "the-old-man-and-the-sea",
+        "status": "published",
+        "data": {
+          "title": "The Old Man and the Sea",
+          "year": 1952,
+          "medium": "book",
+          "summary": "Hemingway's late-career parable. The iceberg theory at full force — every word load-bearing, the whole sea underneath."
+        }
+      },
+      {
+        "id": "what-we-talk-about",
+        "slug": "what-we-talk-about-when-we-talk-about-love",
+        "status": "published",
+        "data": {
+          "title": "What We Talk About When We Talk About Love",
+          "year": 1981,
+          "medium": "book",
+          "summary": "Raymond Carver's stripped-down stories, edited within an inch of their life by Gordon Lish. The high-water mark of American literary minimalism."
+        }
+      },
+      {
+        "id": "blood-meridian",
+        "slug": "blood-meridian",
+        "status": "published",
+        "data": {
+          "title": "Blood Meridian",
+          "year": 1985,
+          "medium": "book",
+          "summary": "Cormac McCarthy's biblical western. The Glanton gang scalping their way through the borderlands while Judge Holden lectures on war as deity."
+        }
+      },
+      {
+        "id": "the-road",
+        "slug": "the-road",
+        "status": "published",
+        "data": {
+          "title": "The Road",
+          "year": 2006,
+          "medium": "book",
+          "summary": "McCarthy's post-apocalyptic father-son walk south. Hemingway's iceberg married to the King James Bible, set after the end of everything."
+        }
+      }
+    ],
+    "agents": [
+      {
+        "id": "fritz-lang",
+        "slug": "fritz-lang",
+        "status": "published",
+        "data": {
+          "title": "Fritz Lang",
+          "agent_type": "person",
+          "bio": "Austrian-American filmmaker, master of German Expressionism and one of the architects of dystopian visual grammar.",
+          "birth_year": 1890,
+          "death_year": 1976,
+          "nationality": "Austrian-American"
+        }
+      },
+      {
+        "id": "philip-k-dick",
+        "slug": "philip-k-dick",
+        "status": "published",
+        "data": {
+          "title": "Philip K. Dick",
+          "agent_type": "person",
+          "bio": "American novelist whose paranoia about reality, identity, and authority became the spine of late 20th century science fiction.",
+          "birth_year": 1928,
+          "death_year": 1982,
+          "nationality": "American"
+        }
+      },
+      {
+        "id": "william-gibson",
+        "slug": "william-gibson",
+        "status": "published",
+        "data": {
+          "title": "William Gibson",
+          "agent_type": "person",
+          "bio": "Canadian-American novelist who invented cyberspace as a literary object before the internet was a household concept.",
+          "birth_year": 1948,
+          "nationality": "Canadian-American"
+        }
+      },
+      {
+        "id": "ridley-scott",
+        "slug": "ridley-scott",
+        "status": "published",
+        "data": {
+          "title": "Ridley Scott",
+          "agent_type": "person",
+          "bio": "British filmmaker. Imported the texture of British advertising — fog, light, surface — into American science fiction and never gave it back.",
+          "birth_year": 1937,
+          "nationality": "British"
+        }
+      },
+      {
+        "id": "katsuhiro-otomo",
+        "slug": "katsuhiro-otomo",
+        "status": "published",
+        "data": {
+          "title": "Katsuhiro Otomo",
+          "agent_type": "person",
+          "bio": "Japanese manga artist and filmmaker. Akira's volumes alone redrew the ceiling of what comics could do.",
+          "birth_year": 1954,
+          "nationality": "Japanese"
+        }
+      },
+      {
+        "id": "mamoru-oshii",
+        "slug": "mamoru-oshii",
+        "status": "published",
+        "data": {
+          "title": "Mamoru Oshii",
+          "agent_type": "person",
+          "bio": "Japanese filmmaker. Treats anime as philosophy in motion — long, quiet establishing shots; long, loud questions.",
+          "birth_year": 1951,
+          "nationality": "Japanese"
+        }
+      },
+      {
+        "id": "the-wachowskis",
+        "slug": "the-wachowskis",
+        "status": "published",
+        "data": {
+          "title": "The Wachowskis",
+          "agent_type": "group",
+          "bio": "Lana and Lilly Wachowski. Sibling filmmakers who put the entire 80s/90s cyberpunk canon into a $63M blender and changed mainstream cinema.",
+          "nationality": "American"
+        }
+      },
+      {
+        "id": "warren-spector",
+        "slug": "warren-spector",
+        "status": "published",
+        "data": {
+          "title": "Warren Spector",
+          "agent_type": "person",
+          "bio": "American game designer. Lead architect of the immersive sim — environments where the player can solve any problem any way they can imagine.",
+          "birth_year": 1955,
+          "nationality": "American"
+        }
+      },
+      {
+        "id": "ernest-hemingway",
+        "slug": "ernest-hemingway",
+        "status": "published",
+        "data": {
+          "title": "Ernest Hemingway",
+          "agent_type": "person",
+          "bio": "American novelist and journalist. The iceberg theory: leave seven-eighths of the meaning under the surface, and trust the reader.",
+          "birth_year": 1899,
+          "death_year": 1961,
+          "nationality": "American"
+        }
+      },
+      {
+        "id": "raymond-carver",
+        "slug": "raymond-carver",
+        "status": "published",
+        "data": {
+          "title": "Raymond Carver",
+          "agent_type": "person",
+          "bio": "American short story writer and poet. Hemingway's prose plus blue-collar suffering plus a brutal editor.",
+          "birth_year": 1938,
+          "death_year": 1988,
+          "nationality": "American"
+        }
+      },
+      {
+        "id": "cormac-mccarthy",
+        "slug": "cormac-mccarthy",
+        "status": "published",
+        "data": {
+          "title": "Cormac McCarthy",
+          "agent_type": "person",
+          "bio": "American novelist. Hemingway's discipline plus Faulkner's geography plus the King James Bible. Punctuation considered optional.",
+          "birth_year": 1933,
+          "death_year": 2023,
+          "nationality": "American"
+        }
+      }
+    ],
+    "contributions": [
+      { "id": "c-lang-metropolis", "slug": "lang-metropolis", "status": "published", "data": { "title": "Fritz Lang directs Metropolis", "work": "$ref:metropolis", "agent": "$ref:fritz-lang", "role": "Director" }},
+      { "id": "c-pkd-androids", "slug": "pkd-do-androids-dream", "status": "published", "data": { "title": "PKD writes Do Androids Dream?", "work": "$ref:do-androids-dream", "agent": "$ref:philip-k-dick", "role": "Author" }},
+      { "id": "c-gibson-neuromancer", "slug": "gibson-neuromancer", "status": "published", "data": { "title": "Gibson writes Neuromancer", "work": "$ref:neuromancer", "agent": "$ref:william-gibson", "role": "Author" }},
+      { "id": "c-scott-blade-runner", "slug": "scott-blade-runner", "status": "published", "data": { "title": "Ridley Scott directs Blade Runner", "work": "$ref:blade-runner", "agent": "$ref:ridley-scott", "role": "Director" }},
+      { "id": "c-otomo-akira", "slug": "otomo-akira", "status": "published", "data": { "title": "Otomo directs Akira", "work": "$ref:akira", "agent": "$ref:katsuhiro-otomo", "role": "Director / Manga Author" }},
+      { "id": "c-oshii-gits", "slug": "oshii-ghost-in-the-shell", "status": "published", "data": { "title": "Oshii directs Ghost in the Shell", "work": "$ref:ghost-in-the-shell", "agent": "$ref:mamoru-oshii", "role": "Director" }},
+      { "id": "c-wachowskis-matrix", "slug": "wachowskis-the-matrix", "status": "published", "data": { "title": "The Wachowskis direct The Matrix", "work": "$ref:the-matrix", "agent": "$ref:the-wachowskis", "role": "Directors / Writers" }},
+      { "id": "c-spector-deus-ex", "slug": "spector-deus-ex", "status": "published", "data": { "title": "Spector designs Deus Ex", "work": "$ref:deus-ex", "agent": "$ref:warren-spector", "role": "Project Director" }},
+      { "id": "c-hem-old-man", "slug": "hemingway-old-man", "status": "published", "data": { "title": "Hemingway writes Old Man and the Sea", "work": "$ref:old-man-and-the-sea", "agent": "$ref:ernest-hemingway", "role": "Author" }},
+      { "id": "c-carver-wwt", "slug": "carver-what-we-talk", "status": "published", "data": { "title": "Carver writes What We Talk About", "work": "$ref:what-we-talk-about", "agent": "$ref:raymond-carver", "role": "Author" }},
+      { "id": "c-mccarthy-bm", "slug": "mccarthy-blood-meridian", "status": "published", "data": { "title": "McCarthy writes Blood Meridian", "work": "$ref:blood-meridian", "agent": "$ref:cormac-mccarthy", "role": "Author" }},
+      { "id": "c-mccarthy-road", "slug": "mccarthy-the-road", "status": "published", "data": { "title": "McCarthy writes The Road", "work": "$ref:the-road", "agent": "$ref:cormac-mccarthy", "role": "Author" }}
+    ],
+    "connections": [
+      {
+        "id": "conn-metropolis-blade-runner",
+        "slug": "metropolis-blade-runner-visual-lineage",
+        "status": "published",
+        "data": {
+          "title": "Metropolis → Blade Runner (visual lineage)",
+          "source_work": "$ref:metropolis",
+          "target_work": "$ref:blade-runner",
+          "connection_type": "stylistic",
+          "confidence": 95,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "Lang's vertical city — towers piercing fog, factory hellscape under glittering elite — gets imported wholesale into Blade Runner. Scott's set dressers were given Metropolis stills as direct briefs. The pyramidal Tyrell HQ is Lang's New Tower of Babel with neon added." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-pkd-blade-runner",
+        "slug": "do-androids-dream-blade-runner",
+        "status": "published",
+        "data": {
+          "title": "Do Androids Dream? → Blade Runner (adaptation)",
+          "source_work": "$ref:do-androids-dream",
+          "target_work": "$ref:blade-runner",
+          "connection_type": "adaptation",
+          "confidence": 100,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "Direct adaptation, but a creative transposition: PKD's empathy-test paranoia survives intact while the surrounding world gets darker, wetter, and more visually specific. The book's Mercerism subplot is gone; the question 'do you have a soul?' remains." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-neuromancer-blade-runner",
+        "slug": "neuromancer-blade-runner-aesthetic",
+        "status": "published",
+        "data": {
+          "title": "Neuromancer ↔ Blade Runner (cross-pollination)",
+          "source_work": "$ref:blade-runner",
+          "target_work": "$ref:neuromancer",
+          "connection_type": "stylistic",
+          "confidence": 88,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "Gibson saw twenty minutes of Blade Runner during pre-production of Neuromancer and walked out, fearing he was going to be accused of stealing the look. He wasn't — they'd both arrived at the same noir-future from different directions, and the cross-medium echo locked in the genre's visual signature." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-akira-matrix",
+        "slug": "akira-matrix-influence",
+        "status": "published",
+        "data": {
+          "title": "Akira → The Matrix (visual + thematic)",
+          "source_work": "$ref:akira",
+          "target_work": "$ref:the-matrix",
+          "connection_type": "influence",
+          "confidence": 92,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "The Wachowskis screened Akira for their VFX team as required viewing. Tetsuo's body horror in the climax, the bike-skid pose, the city-as-organism — all recur in Matrix sequences. The 'jacking-in' visual idiom of code-as-environment owes more to Otomo than to Gibson." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-gits-matrix",
+        "slug": "ghost-in-the-shell-matrix",
+        "status": "published",
+        "data": {
+          "title": "Ghost in the Shell → The Matrix (acknowledged debt)",
+          "source_work": "$ref:ghost-in-the-shell",
+          "target_work": "$ref:the-matrix",
+          "connection_type": "homage",
+          "confidence": 99,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "The Wachowskis pitched The Matrix to Joel Silver by playing the Ghost in the Shell trailer and saying 'we want to do that, in live action.' The opening text-rain, the dive sequences, Trinity's cyber-jumps: all direct lifts. They have said so on the record, repeatedly." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-neuromancer-matrix",
+        "slug": "neuromancer-matrix-concept",
+        "status": "published",
+        "data": {
+          "title": "Neuromancer → The Matrix (concept)",
+          "source_work": "$ref:neuromancer",
+          "target_work": "$ref:the-matrix",
+          "connection_type": "influence",
+          "confidence": 95,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "The 'matrix' as a navigable consensual hallucination is Gibson's coinage; the Wachowskis took it back as a literal title. The cowboy/decker/operator archetype, the dataspace as a place you go, the paid mercenary inside it — all of it is the Sprawl trilogy condensed into one mainstream movie." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-blade-runner-deus-ex",
+        "slug": "blade-runner-deus-ex-atmosphere",
+        "status": "published",
+        "data": {
+          "title": "Blade Runner → Deus Ex (atmosphere)",
+          "source_work": "$ref:blade-runner",
+          "target_work": "$ref:deus-ex",
+          "connection_type": "stylistic",
+          "confidence": 90,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "Deus Ex's Hong Kong and New York levels are Scott's Los Angeles in playable form: rain, neon Chinese signage, smoke from grates, voices in five languages overlapping. Spector's team has cited Blade Runner as their primary atmosphere reference." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-neuromancer-deus-ex",
+        "slug": "neuromancer-deus-ex-mechanics",
+        "status": "published",
+        "data": {
+          "title": "Neuromancer → Deus Ex (mechanics)",
+          "source_work": "$ref:neuromancer",
+          "target_work": "$ref:deus-ex",
+          "connection_type": "influence",
+          "confidence": 85,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "The augmented protagonist, the corporate-conspiracy plot architecture, the assumption that every door opens to a different ideology — Deus Ex is the Sprawl trilogy turned into a save-state. Even the augmentation menu is a love letter to Case's deck." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-metropolis-akira",
+        "slug": "metropolis-akira-industrial-nightmare",
+        "status": "published",
+        "data": {
+          "title": "Metropolis → Akira (industrial nightmare)",
+          "source_work": "$ref:metropolis",
+          "target_work": "$ref:akira",
+          "connection_type": "stylistic",
+          "confidence": 80,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "Otomo has named Lang as foundational. The Neo-Tokyo skyline holds the same geometric menace as Lang's Metropolis — verticality as oppression, the city as a body that eats its citizens." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-pkd-neuromancer",
+        "slug": "pkd-neuromancer-paranoia",
+        "status": "published",
+        "data": {
+          "title": "PKD → Neuromancer (paranoia + simulated reality)",
+          "source_work": "$ref:do-androids-dream",
+          "target_work": "$ref:neuromancer",
+          "connection_type": "influence",
+          "confidence": 78,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "Gibson is on record about PKD as foundational reading. The 'is this real?' pulse running under Neuromancer — Wintermute's unreliable narration, Riviera's holograms, the whole Tessier-Ashpool sequence — is the PKD inheritance with the surface reskinned in chrome." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-hem-carver",
+        "slug": "hemingway-carver-minimalism",
+        "status": "published",
+        "data": {
+          "title": "Hemingway → Carver (minimalism)",
+          "source_work": "$ref:old-man-and-the-sea",
+          "target_work": "$ref:what-we-talk-about",
+          "connection_type": "stylistic",
+          "confidence": 95,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "The iceberg theory survived intact across half a century: leave most of the meaning underwater, write what's visible in the shortest possible declarative sentences. Carver inherited Hemingway's discipline and added blue-collar America underneath it." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-hem-mccarthy",
+        "slug": "hemingway-mccarthy-prose",
+        "status": "published",
+        "data": {
+          "title": "Hemingway → McCarthy (prose discipline)",
+          "source_work": "$ref:old-man-and-the-sea",
+          "target_work": "$ref:blood-meridian",
+          "connection_type": "stylistic",
+          "confidence": 88,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "McCarthy keeps Hemingway's bare-knuckle declarative sentences and grafts onto them the King James Old Testament. The sea becomes the Sonoran desert; the marlin becomes the Glanton gang. Same impassive narrator, larger god." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-bm-road",
+        "slug": "blood-meridian-the-road",
+        "status": "published",
+        "data": {
+          "title": "Blood Meridian → The Road (own lineage)",
+          "source_work": "$ref:blood-meridian",
+          "target_work": "$ref:the-road",
+          "connection_type": "influence",
+          "confidence": 92,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "McCarthy continues his own argument. Blood Meridian asks 'what is humanity's natural state?' and answers 'war.' The Road asks the same question after the world has ended and answers 'a man, a boy, a fire kept alive.' Same prose, opposite verdict." }] }
+          ]
+        }
+      },
+      {
+        "id": "conn-carver-mccarthy",
+        "slug": "carver-mccarthy-cross-influence",
+        "status": "published",
+        "data": {
+          "title": "Carver → McCarthy (Late prose convergence)",
+          "source_work": "$ref:what-we-talk-about",
+          "target_work": "$ref:the-road",
+          "connection_type": "stylistic",
+          "confidence": 60,
+          "theory": [
+            { "_type": "block", "_key": "b1", "style": "normal", "children": [{ "_type": "span", "_key": "s1", "text": "Speculative but visible: by The Road, McCarthy's sentence rhythm has gotten shorter, the dialogue has gotten more Carver-flat. Whether McCarthy was reading Carver or whether they were both arriving at the same place from different traditions, the late-McCarthy line breaks resemble Carver more than Faulkner." }] }
+          ]
+        }
+      }
+    ]
+  }
+}

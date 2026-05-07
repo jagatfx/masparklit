@@ -1,0 +1,39 @@
+{
+  "name": "masparklit",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro",
+    "types": "emdash types"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.95.1",
+    "@astrojs/react": "^5.0.0",
+    "@emdash-cms/auth-atproto": "^0.2.1",
+    "astro": "^6.2.2",
+    "cytoscape": "^3.33.3",
+    "cytoscape-dagre": "^2.5.0",
+    "emdash": "^0.9.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/cytoscape": "^3.31.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "better-sqlite3": "^12.9.0",
+    "typescript": "^5.6.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3",
+      "esbuild",
+      "sharp"
+    ]
+  }
+}

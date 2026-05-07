@@ -1,0 +1,1521 @@
+---
+import Base from "../layouts/Base.astro";
+import { curatorFromAstro } from "../lib/curate-auth";
+import { listAllWorksForCurator, listAllAgentsForCurator } from "../lib/curate-db";
+
+export const prerender = false;
+
+const curator = curatorFromAstro(Astro);
+const works = curator ? listAllWorksForCurator() : [];
+const agents = curator ? listAllAgentsForCurator() : [];
+const hasAnthropicKey = !!process.env.ANTHROPIC_API_KEY;
+
+const MEDIUM_OPTIONS = [
+  ["film", "Film"], ["book", "Book"], ["game", "Game"], ["tv", "TV / Series"],
+  ["music", "Music / Album"], ["comic", "Comic / Graphic Novel"], ["art", "Visual Art"],
+  ["essay", "Essay / Article"], ["poem", "Poem"], ["play", "Play / Theater"],
+  ["movement", "Movement / Tradition"],
+];
+const CONNECTION_TYPES = [
+  ["influence", "Influence"], ["adaptation", "Adaptation"], ["homage", "Homage / Reference"],
+  ["remake", "Remake"], ["sequel", "Sequel / Continuation"], ["parody", "Parody / Critique"],
+  ["spiritual_successor", "Spiritual Successor"], ["movement", "Movement Membership"],
+  ["stylistic", "Stylistic Lineage"],
+];
+const AGENT_TYPES = [["person", "Person"], ["organization", "Organization"], ["group", "Group / Movement"]];
+---
+
+<Base title="Curate — Masparklit">
+  <main class="curate-main">
+    {!curator ? (
+      <section class="signin-cta">
+        <h1 class="page-title">Curator access required.</h1>
+        <p class="page-subtitle">Sign in with a curator-role passkey to manage works and connections.</p>
+        <a href="/signin?return=/curate" class="cta-button">Sign in</a>
+      </section>
+    ) : (
+      <>
+        <header class="curate-hero">
+          <div class="curate-hero__halo" aria-hidden="true"></div>
+          <div class="curate-hero__head">
+            <span class="curate-hero__tag">Curator's table</span>
+            <h1 class="curate-hero__title">Build the lineage.</h1>
+            <p class="curate-hero__lede">
+              Drop a link and let it parse, or wire it up by hand. Speed over polish — the graph compounds.
+            </p>
+          </div>
+
+          <form id="smart-add-form" class={`smart-add ${hasAnthropicKey ? "" : "is-disabled"}`}>
+            <div class="smart-add__icon" aria-hidden="true">⚡</div>
+            <input
+              type="url"
+              id="smart-add-input"
+              class="smart-add__input"
+              placeholder={hasAnthropicKey
+                ? "Paste a URL — film page, book, YouTube video…"
+                : "Set ANTHROPIC_API_KEY in .env.local to enable Smart Add"}
+              autocomplete="off"
+              spellcheck="false"
+              disabled={!hasAnthropicKey}
+            />
+            <button type="submit" class="smart-add__btn" disabled={!hasAnthropicKey}>
+              <span class="smart-add__btn-label">Extract</span>
+              <span class="smart-add__btn-spinner" hidden></span>
+            </button>
+          </form>
+          {!hasAnthropicKey && (
+            <p class="smart-add__hint">
+              Smart Add reads the URL, fetches title + content, and asks Claude to extract the work, creators, and any explicit influences.
+              Add <code>ANTHROPIC_API_KEY</code> to <code>.env.local</code> and restart <code>pnpm dev</code> to enable.
+            </p>
+          )}
+        </header>
+
+        <section class="toolbar">
+          <div class="toolbar__stats">
+            <div class="stat-pill">
+              <span class="stat-pill__num" data-stat="works">{works.length}</span>
+              <span class="stat-pill__lbl">works</span>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-pill__num" data-stat="agents">{agents.length}</span>
+              <span class="stat-pill__lbl">agents</span>
+            </div>
+            <div class="stat-pill stat-pill--accent">
+              <span class="stat-pill__num" id="session-num">0</span>
+              <span class="stat-pill__lbl">added today</span>
+            </div>
+          </div>
+          <div class="toolbar__actions">
+            <button type="button" class="btn btn--primary" data-open="work">+ Work <kbd>n</kbd></button>
+            <button type="button" class="btn" data-open="agent">+ Agent <kbd>a</kbd></button>
+            <button type="button" id="link-mode-btn" class="btn">Link mode <kbd>l</kbd></button>
+          </div>
+        </section>
+
+        <div id="link-banner" class="link-banner" hidden>
+          <span><strong>Link mode.</strong> <span id="link-status">Click a source work…</span></span>
+          <button type="button" id="link-cancel" class="btn btn--ghost">Cancel <kbd>esc</kbd></button>
+        </div>
+
+        <div class="curate-filter">
+          <input type="search" id="filter-input" placeholder="Filter by title or creator…" class="filter-input" />
+          <select id="filter-medium" class="filter-select">
+            <option value="">All mediums</option>
+            {MEDIUM_OPTIONS.map(([v, l]) => <option value={v}>{l}</option>)}
+          </select>
+        </div>
+
+        <section class="works-section">
+          <h2 class="section-title">Works</h2>
+          <div class="cards-grid" id="works-grid" data-works={JSON.stringify(works)}>
+            {/* JS will render */}
+          </div>
+        </section>
+
+        <section class="agents-section">
+          <h2 class="section-title">Agents</h2>
+          <div class="agents-grid" id="agents-list" data-agents={JSON.stringify(agents)}></div>
+        </section>
+
+        {/* === Modals (native <dialog>) === */}
+        <dialog id="work-modal" class="modal">
+          <form method="dialog" id="work-form" class="modal__form">
+            <header class="modal__head">
+              <h2 id="work-modal-title">New work</h2>
+              <button type="button" class="modal__close" data-close>×</button>
+            </header>
+            <div class="modal__body">
+              <input type="hidden" name="id" />
+              <label class="field">
+                <span class="field__lbl">Title <span class="req">*</span></span>
+                <input name="title" required autocomplete="off" />
+              </label>
+              <div class="field-row">
+                <label class="field">
+                  <span class="field__lbl">Year</span>
+                  <input name="year" type="number" min="0" max="2100" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span class="field__lbl">Medium <span class="req">*</span></span>
+                  <select name="medium" required>
+                    <option value="">—</option>
+                    {MEDIUM_OPTIONS.map(([v, l]) => <option value={v}>{l}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label class="field">
+                <span class="field__lbl">Summary</span>
+                <textarea name="summary" rows="3" placeholder="One or two sentences. The angle, not the plot."></textarea>
+              </label>
+              <fieldset class="field-group" id="creator-fieldset">
+                <legend class="field-group__lbl">Primary creator <span class="dim">(optional)</span></legend>
+                <div class="creator-row">
+                  <input
+                    name="creator_search"
+                    list="agent-options"
+                    placeholder="Type a name — pick existing or create new"
+                    autocomplete="off"
+                  />
+                  <datalist id="agent-options"></datalist>
+                  <input name="creator_role" placeholder="Role (Director, Author, ...)" autocomplete="off" />
+                </div>
+                <select name="creator_type" class="creator-type" hidden>
+                  {AGENT_TYPES.map(([v, l]) => <option value={v}>{l}</option>)}
+                </select>
+                <p class="hint" id="creator-hint"></p>
+              </fieldset>
+            </div>
+            <footer class="modal__foot">
+              <button type="button" class="btn btn--ghost" data-close>Cancel</button>
+              <button type="submit" class="btn btn--primary">Save work</button>
+            </footer>
+          </form>
+        </dialog>
+
+        <dialog id="agent-modal" class="modal">
+          <form method="dialog" id="agent-form" class="modal__form">
+            <header class="modal__head">
+              <h2 id="agent-modal-title">New agent</h2>
+              <button type="button" class="modal__close" data-close>×</button>
+            </header>
+            <div class="modal__body">
+              <input type="hidden" name="id" />
+              <label class="field">
+                <span class="field__lbl">Name <span class="req">*</span></span>
+                <input name="title" required autocomplete="off" />
+              </label>
+              <div class="field-row">
+                <label class="field">
+                  <span class="field__lbl">Type <span class="req">*</span></span>
+                  <select name="agent_type" required>
+                    {AGENT_TYPES.map(([v, l]) => <option value={v}>{l}</option>)}
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field__lbl">Nationality</span>
+                  <input name="nationality" autocomplete="off" />
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span class="field__lbl">Birth / Founded</span>
+                  <input name="birth_year" type="number" min="0" max="2100" />
+                </label>
+                <label class="field">
+                  <span class="field__lbl">Death / Disbanded</span>
+                  <input name="death_year" type="number" min="0" max="2100" />
+                </label>
+              </div>
+              <label class="field">
+                <span class="field__lbl">Bio</span>
+                <textarea name="bio" rows="3"></textarea>
+              </label>
+            </div>
+            <footer class="modal__foot">
+              <button type="button" class="btn btn--ghost" data-close>Cancel</button>
+              <button type="submit" class="btn btn--primary">Save agent</button>
+            </footer>
+          </form>
+        </dialog>
+
+        <dialog id="connection-modal" class="modal">
+          <form method="dialog" id="connection-form" class="modal__form">
+            <header class="modal__head">
+              <h2>New connection</h2>
+              <button type="button" class="modal__close" data-close>×</button>
+            </header>
+            <div class="modal__body">
+              <div class="connection-pair">
+                <div class="connection-end">
+                  <span class="field__lbl">Source</span>
+                  <div class="conn-card" id="connection-source"></div>
+                </div>
+                <div class="connection-arrow">→</div>
+                <div class="connection-end">
+                  <span class="field__lbl">Target</span>
+                  <div class="conn-card" id="connection-target"></div>
+                </div>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span class="field__lbl">Type <span class="req">*</span></span>
+                  <select name="connection_type" required>
+                    {CONNECTION_TYPES.map(([v, l]) => <option value={v}>{l}</option>)}
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field__lbl">Confidence (0–100)</span>
+                  <input name="confidence" type="number" min="0" max="100" />
+                </label>
+              </div>
+              <label class="field">
+                <span class="field__lbl">Theory</span>
+                <textarea name="theory" rows="6" placeholder="Why is this a real lineage? Cite sources, name details. Blank lines split paragraphs."></textarea>
+              </label>
+            </div>
+            <footer class="modal__foot">
+              <button type="button" class="btn btn--ghost" data-close>Cancel</button>
+              <button type="submit" class="btn btn--primary">Save connection</button>
+            </footer>
+          </form>
+        </dialog>
+
+        <dialog id="proposal-modal" class="modal modal--wide">
+          <div class="modal__form">
+            <header class="modal__head">
+              <h2>Smart Add — review extraction</h2>
+              <button type="button" class="modal__close" data-close>×</button>
+            </header>
+            <div class="modal__body" id="proposal-body">
+              {/* JS-rendered */}
+            </div>
+            <footer class="modal__foot">
+              <span id="proposal-hint" class="dim"></span>
+              <button type="button" class="btn btn--ghost" data-close>Cancel</button>
+              <button type="button" class="btn btn--primary" id="proposal-save">Save selected</button>
+            </footer>
+          </div>
+        </dialog>
+
+        <div id="toast-stack" class="toast-stack"></div>
+      </>
+    )}
+  </main>
+
+  <style>
+    .curate-main { max-width: 1180px; }
+    .signin-cta { padding: 4rem 0; max-width: 520px; }
+    .cta-button {
+      display: inline-block; padding: 0.7rem 1.4rem; border-radius: 0.4rem;
+      background: var(--accent); color: var(--bg); font-weight: 700; text-decoration: none;
+    }
+
+    /* ===== Hero ===== */
+    .curate-hero {
+      position: relative;
+      padding: 1.5rem 1.6rem 1.6rem;
+      margin-bottom: 1.5rem;
+      background:
+        linear-gradient(160deg, rgba(245, 158, 11, 0.1) 0%, rgba(167, 139, 250, 0.04) 50%, rgba(20,20,20,0) 80%),
+        linear-gradient(180deg, #161616 0%, #0e0e0e 100%);
+      border: 1px solid rgba(245, 158, 11, 0.18);
+      border-radius: 0.85rem;
+      overflow: hidden; isolation: isolate;
+    }
+    .curate-hero__halo {
+      position: absolute; inset: -25% -10% auto auto;
+      width: min(540px, 80%); height: min(280px, 60%);
+      background:
+        radial-gradient(closest-side, rgba(245, 158, 11, 0.18), transparent 70%),
+        radial-gradient(closest-side at 30% 60%, rgba(167, 139, 250, 0.12), transparent 70%);
+      filter: blur(32px); z-index: 0; pointer-events: none;
+    }
+    .curate-hero > * { position: relative; z-index: 1; }
+    .curate-hero__head { margin-bottom: 1rem; max-width: 640px; }
+    .curate-hero__tag {
+      display: inline-block; margin-bottom: 0.55rem;
+      padding: 0.18rem 0.65rem;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: var(--accent);
+      border-radius: 999px;
+      font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase;
+      font-weight: 600;
+    }
+    .curate-hero__title {
+      font-size: clamp(1.5rem, 3.2vw, 2.1rem);
+      font-weight: 900; margin: 0 0 0.4rem;
+      letter-spacing: -0.035em; line-height: 1.05;
+      background: linear-gradient(135deg, #f5f5f5 0%, #f5f5f5 65%, #f59e0b 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .curate-hero__lede { color: var(--muted); font-size: 0.95rem; line-height: 1.55; margin: 0; max-width: 520px; }
+
+    .smart-add {
+      display: flex; align-items: center; gap: 0.7rem;
+      padding: 0.45rem 0.5rem 0.45rem 1rem;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 0.6rem;
+      transition: border-color 200ms ease, background 200ms ease, box-shadow 200ms ease;
+    }
+    .smart-add:focus-within {
+      border-color: var(--accent);
+      background: rgba(245, 158, 11, 0.04);
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.15);
+    }
+    .smart-add.is-disabled { opacity: 0.5; }
+    .smart-add.is-loading { animation: scan 1.4s ease-in-out infinite; }
+    @keyframes scan {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.18); }
+      50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.05); }
+    }
+    .smart-add__icon { font-size: 1.05rem; color: var(--accent); }
+    .smart-add__input {
+      flex: 1; min-width: 0;
+      background: transparent; border: none;
+      color: var(--fg); font: inherit; font-size: 0.95rem;
+      padding: 0.55rem 0;
+    }
+    .smart-add__input:focus { outline: none; }
+    .smart-add__input::placeholder { color: var(--dim); }
+    .smart-add__btn {
+      padding: 0.55rem 1.1rem; border-radius: 0.4rem;
+      background: var(--accent); color: var(--bg); border: none;
+      cursor: pointer; font: inherit; font-size: 0.88rem; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      transition: filter 120ms ease;
+    }
+    .smart-add__btn:hover:not(:disabled) { filter: brightness(1.08); }
+    .smart-add__btn:disabled { cursor: not-allowed; }
+    .smart-add__btn-spinner {
+      display: inline-block; width: 12px; height: 12px;
+      border: 2px solid rgba(0, 0, 0, 0.25);
+      border-top-color: var(--bg);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .smart-add__hint {
+      font-size: 0.78rem; color: var(--dim);
+      margin: 0.6rem 0 0;
+    }
+    .smart-add__hint code {
+      background: rgba(255, 255, 255, 0.06); padding: 0.05rem 0.3rem;
+      border-radius: 0.2rem; font-size: 0.78rem;
+    }
+
+    /* ===== Toolbar ===== */
+    .toolbar {
+      display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+    .toolbar__stats { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+    .stat-pill {
+      display: inline-flex; align-items: baseline; gap: 0.4rem;
+      padding: 0.4rem 0.75rem;
+      background: var(--bg-2); border: 1px solid var(--line);
+      border-radius: 0.4rem;
+    }
+    .stat-pill--accent { border-color: rgba(245, 158, 11, 0.3); background: rgba(245, 158, 11, 0.06); }
+    .stat-pill__num {
+      font-weight: 800; font-size: 1rem; color: var(--fg);
+      font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
+    }
+    .stat-pill--accent .stat-pill__num { color: var(--accent); }
+    .stat-pill__lbl {
+      font-size: 0.7rem; color: var(--dim);
+      text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;
+    }
+    .toolbar__actions { display: flex; gap: 0.4rem; margin-left: auto; flex-wrap: wrap; }
+
+    .btn {
+      padding: 0.45rem 0.85rem; border-radius: 0.4rem;
+      background: var(--bg-2); color: var(--fg);
+      border: 1px solid var(--line); cursor: pointer; font: inherit;
+      font-size: 0.85rem; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 0.45rem;
+      transition: all 120ms ease;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn--primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+    .btn--primary:hover { filter: brightness(1.08); color: var(--bg); }
+    .btn--ghost { background: transparent; color: var(--muted); border-color: transparent; }
+    .btn--ghost:hover { color: var(--fg); border-color: var(--line); }
+    .btn[aria-pressed="true"] { background: rgba(245, 158, 11, 0.12); color: var(--accent); border-color: var(--accent); }
+    kbd {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.66rem; background: rgba(255, 255, 255, 0.06);
+      padding: 0.05rem 0.3rem; border-radius: 0.2rem; color: var(--dim);
+      border: 1px solid var(--line);
+    }
+    .btn[aria-pressed="true"] kbd { background: rgba(245, 158, 11, 0.18); color: var(--accent); border-color: rgba(245, 158, 11, 0.3); }
+
+    .link-banner {
+      display: flex; align-items: center; gap: 0.85rem; justify-content: space-between;
+      padding: 0.7rem 1rem; margin-bottom: 1rem;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 0.5rem;
+      color: var(--fg);
+    }
+
+    .curate-filter { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
+    .filter-input, .filter-select {
+      padding: 0.45rem 0.7rem; border-radius: 0.4rem;
+      background: var(--bg-2); color: var(--fg);
+      border: 1px solid var(--line); font: inherit; font-size: 0.88rem;
+    }
+    .filter-input { flex: 1; min-width: 200px; }
+    .filter-input:focus, .filter-select:focus { outline: none; border-color: var(--accent); }
+
+    /* ===== Sections ===== */
+    .section-title {
+      font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.12em; color: var(--dim);
+      margin: 0 0 0.85rem; padding-bottom: 0.45rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .works-section { margin-bottom: 2.5rem; }
+
+    /* ===== Trading-card style ===== */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+      gap: 0.85rem;
+      perspective: 1200px;
+    }
+    .cur-card {
+      position: relative;
+      display: flex; flex-direction: column;
+      background: linear-gradient(180deg, #1a1a1a 0%, #0c0c0c 100%);
+      border: 1px solid rgba(var(--rgb), 0.32);
+      border-radius: 0.7rem;
+      cursor: pointer;
+      transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+                  border-color 200ms ease, box-shadow 240ms ease;
+      isolation: isolate;
+      overflow: hidden;
+      min-height: 270px;
+    }
+    /* outer ring for depth */
+    .cur-card::before {
+      content: "";
+      position: absolute; inset: 3px;
+      border: 1px solid rgba(var(--rgb), 0.16);
+      border-radius: 0.55rem;
+      pointer-events: none;
+      z-index: 1;
+    }
+    /* shimmer sweep on hover */
+    .cur-card::after {
+      content: "";
+      position: absolute; inset: 0;
+      background: linear-gradient(115deg,
+        transparent 30%,
+        rgba(255, 255, 255, 0.06) 48%,
+        rgba(var(--rgb), 0.08) 50%,
+        transparent 70%);
+      transform: translateX(-100%);
+      transition: transform 700ms cubic-bezier(0.4, 0, 0.2, 1);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .cur-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(var(--rgb), 0.65);
+      box-shadow:
+        0 18px 40px -16px rgba(var(--rgb), 0.55),
+        0 0 0 1px rgba(var(--rgb), 0.4),
+        inset 0 1px 0 0 rgba(var(--rgb), 0.22);
+    }
+    .cur-card:hover::after { transform: translateX(100%); }
+    .cur-card.is-link-source {
+      border-color: var(--accent);
+      box-shadow:
+        0 0 0 2px rgba(245, 158, 11, 0.55),
+        0 16px 36px -10px rgba(245, 158, 11, 0.5);
+    }
+    .cur-card.is-link-candidate { animation: pulse 1.6s ease-in-out infinite; }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+      50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.2); }
+    }
+
+    /* ===== Art panel ===== */
+    .cur-card__art {
+      position: relative;
+      flex: 0 0 56%;
+      min-height: 130px;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse at 30% 20%, rgba(var(--rgb), 0.45) 0%, transparent 55%),
+        radial-gradient(ellipse at 75% 85%, rgba(var(--rgb), 0.22) 0%, transparent 60%),
+        linear-gradient(155deg, rgba(var(--rgb), 0.18) 0%, #0a0a0a 100%);
+      border-bottom: 1px solid rgba(var(--rgb), 0.22);
+      z-index: 2;
+    }
+    .cur-card__art::after {
+      /* Subtle grain / texture */
+      content: "";
+      position: absolute; inset: 0;
+      background-image:
+        repeating-linear-gradient(45deg,
+          rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px,
+          transparent 1px, transparent 3px);
+      pointer-events: none;
+    }
+    .cur-card__glyph {
+      position: absolute; inset: 0;
+      display: grid; place-items: center;
+      font-size: 4rem;
+      color: rgba(var(--rgb), 0.42);
+      text-shadow:
+        0 0 24px rgba(var(--rgb), 0.5),
+        0 4px 12px rgba(0, 0, 0, 0.4);
+      transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1), color 220ms ease;
+      pointer-events: none;
+      user-select: none;
+    }
+    .cur-card:hover .cur-card__glyph {
+      transform: scale(1.08) rotate(-3deg);
+      color: rgba(var(--rgb), 0.7);
+    }
+    .cur-card__sparks {
+      position: absolute; inset: 0;
+      pointer-events: none;
+    }
+    .cur-card__sparks .spark {
+      position: absolute;
+      left: var(--x); top: var(--y);
+      width: var(--r); height: var(--r);
+      border-radius: 50%;
+      background: rgba(var(--rgb), var(--o, 0.85));
+      box-shadow:
+        0 0 8px rgba(var(--rgb), 0.6),
+        0 0 16px rgba(var(--rgb), 0.3);
+      transform: translate(-50%, -50%);
+      transition: opacity 320ms ease, transform 320ms ease;
+    }
+    .cur-card:hover .cur-card__sparks .spark { transform: translate(-50%, -50%) scale(1.15); }
+    .cur-card__year-stamp {
+      position: absolute;
+      bottom: 0.45rem; right: 0.55rem;
+      font-family: ui-serif, Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-size: 1.65rem;
+      font-weight: 700;
+      color: rgba(var(--rgb), 0.55);
+      letter-spacing: -0.02em;
+      line-height: 1;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+      font-variant-numeric: tabular-nums oldstyle-nums;
+    }
+
+    /* ===== Band ===== */
+    .cur-card__band {
+      position: relative;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.45rem 0.85rem;
+      background:
+        linear-gradient(90deg,
+          rgba(var(--rgb), 0.16) 0%,
+          rgba(var(--rgb), 0.08) 50%,
+          rgba(var(--rgb), 0.16) 100%);
+      border-top: 1px solid rgba(var(--rgb), 0.32);
+      border-bottom: 1px solid rgba(var(--rgb), 0.18);
+      font-size: 0.62rem; letter-spacing: 0.15em; text-transform: uppercase;
+      color: rgba(var(--rgb), 1); font-weight: 700;
+      z-index: 2;
+    }
+    .cur-card__medium-label { display: inline-flex; align-items: center; gap: 0.3rem; }
+    .cur-card__serial {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      color: rgba(var(--rgb), 0.7);
+      font-weight: 600; font-size: 0.6rem; letter-spacing: 0.05em;
+    }
+
+    /* ===== Face (text section) ===== */
+    .cur-card__face {
+      flex: 1 1 auto;
+      display: flex; flex-direction: column;
+      padding: 0.7rem 0.85rem 0.55rem;
+      gap: 0.3rem;
+      z-index: 2; position: relative;
+    }
+    .cur-card__title {
+      font-size: 0.98rem; font-weight: 700; line-height: 1.18;
+      margin: 0; color: var(--fg);
+      letter-spacing: -0.015em;
+      display: -webkit-box; -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2; overflow: hidden;
+    }
+    .cur-card__creator {
+      font-size: 0.74rem; color: var(--muted);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      display: flex; align-items: center; gap: 0.4rem;
+    }
+    .cur-card__creator::before {
+      content: ""; width: 12px; height: 1px;
+      background: rgba(var(--rgb), 0.55);
+      flex-shrink: 0;
+    }
+    .cur-card__creator-empty { color: var(--dim); font-style: italic; }
+    .cur-card__creator-empty::before { background: var(--line); }
+    .cur-card__stats {
+      display: flex; align-items: center; gap: 0.6rem;
+      margin-top: auto; padding-top: 0.5rem;
+      border-top: 1px dashed rgba(var(--rgb), 0.18);
+      font-size: 0.7rem;
+      color: rgba(var(--rgb), 0.95); font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .cur-card__stat {
+      display: inline-flex; align-items: center; gap: 0.28rem;
+    }
+    .cur-card__stat strong {
+      color: var(--fg); font-weight: 800; font-size: 0.78rem;
+    }
+    .cur-card__stat-arrow {
+      opacity: 0.85; font-size: 0.78rem;
+      display: inline-block;
+    }
+    .cur-card__stat-lbl {
+      color: var(--dim); font-size: 0.62rem;
+      text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;
+    }
+
+    /* ===== Hover actions ===== */
+    .cur-card__actions {
+      position: absolute; top: 8px; right: 8px;
+      display: flex; gap: 4px; opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 180ms ease, transform 180ms ease;
+      z-index: 4;
+    }
+    .cur-card:hover .cur-card__actions {
+      opacity: 1; transform: translateY(0);
+    }
+    .cur-card__action {
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(10, 10, 10, 0.7);
+      backdrop-filter: blur(6px);
+      color: rgba(255, 255, 255, 0.85);
+      cursor: pointer; display: grid; place-items: center;
+      font-size: 0.78rem; padding: 0; line-height: 1;
+      transition: all 120ms ease;
+    }
+    .cur-card__action:hover {
+      color: var(--accent); border-color: var(--accent);
+      background: rgba(245, 158, 11, 0.15);
+      transform: scale(1.08);
+    }
+    .cur-card__action--link:hover {
+      color: #34d399; border-color: #34d399; background: rgba(52, 211, 153, 0.15);
+    }
+    .cur-card__action--del:hover {
+      color: #fb7185; border-color: #fb7185; background: rgba(251, 113, 133, 0.15);
+    }
+
+    /* ===== Agents ===== */
+    .agents-section { margin-top: 2.5rem; margin-bottom: 2rem; }
+    .agents-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+      gap: 0.55rem;
+    }
+    .agent-row {
+      display: grid; grid-template-columns: 36px 1fr auto; gap: 0.7rem; align-items: center;
+      padding: 0.55rem 0.8rem;
+      background: var(--bg-2); border: 1px solid var(--line); border-radius: 0.5rem;
+      cursor: pointer; transition: all 120ms ease;
+    }
+    .agent-row:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .agent-row__avatar {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(167, 139, 250, 0.18));
+      color: var(--fg); font-weight: 700; font-size: 0.95rem;
+      display: grid; place-items: center;
+      letter-spacing: -0.02em;
+      border: 1px solid rgba(245, 158, 11, 0.2);
+    }
+    .agent-row__main { min-width: 0; }
+    .agent-row__name {
+      font-weight: 600; font-size: 0.9rem; color: var(--fg);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .agent-row__meta {
+      font-size: 0.7rem; color: var(--dim);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .agent-row__count {
+      font-size: 0.72rem; color: var(--accent); font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ===== Modals ===== */
+    dialog.modal {
+      border: 1px solid var(--line); border-radius: 0.85rem;
+      background: linear-gradient(180deg, #131313 0%, #0c0c0c 100%);
+      color: var(--fg);
+      padding: 0; max-width: 560px; width: 92%;
+      max-height: 92vh; overflow: hidden;
+      box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.7);
+    }
+    dialog.modal--wide { max-width: 760px; }
+    dialog.modal::backdrop { background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px); }
+    .modal__form { display: flex; flex-direction: column; max-height: 92vh; }
+    .modal__head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 0.95rem 1.25rem; border-bottom: 1px solid var(--line);
+      background: rgba(245, 158, 11, 0.04);
+    }
+    .modal__head h2 { margin: 0; font-size: 1.05rem; font-weight: 700; letter-spacing: -0.01em; }
+    .modal__close {
+      background: transparent; border: none; color: var(--dim);
+      cursor: pointer; font-size: 1.4rem; line-height: 1; padding: 0.2rem 0.5rem;
+    }
+    .modal__close:hover { color: var(--fg); }
+    .modal__body {
+      padding: 1.1rem 1.25rem; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 0.85rem;
+    }
+    .modal__foot {
+      display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem;
+      padding: 0.85rem 1.25rem; border-top: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.015);
+    }
+    .modal__foot .dim { margin-right: auto; font-size: 0.78rem; }
+
+    .field { display: flex; flex-direction: column; gap: 0.3rem; flex: 1; }
+    .field__lbl, .field-group__lbl {
+      font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.09em;
+      color: var(--dim); font-weight: 700;
+    }
+    .req { color: var(--accent); }
+    .field input, .field select, .field textarea {
+      background: var(--bg-2); color: var(--fg);
+      border: 1px solid var(--line); border-radius: 0.4rem;
+      padding: 0.55rem 0.7rem; font: inherit; font-size: 0.92rem;
+      width: 100%;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.12);
+    }
+    .field-row { display: flex; gap: 0.7rem; }
+    .field-row .field { flex: 1; }
+    .field-group {
+      border: 1px dashed var(--line); border-radius: 0.5rem;
+      padding: 0.85rem; margin: 0; display: flex; flex-direction: column; gap: 0.5rem;
+    }
+    .creator-row { display: grid; grid-template-columns: 2fr 1fr; gap: 0.5rem; }
+    .creator-row input {
+      background: var(--bg-2); color: var(--fg);
+      border: 1px solid var(--line); border-radius: 0.4rem;
+      padding: 0.55rem 0.7rem; font: inherit; font-size: 0.92rem;
+    }
+    .creator-type { background: var(--bg-2); color: var(--fg); border: 1px solid var(--line); border-radius: 0.4rem; padding: 0.55rem 0.7rem; font: inherit; font-size: 0.92rem; }
+    .hint { color: var(--dim); font-size: 0.78rem; margin: 0; min-height: 1em; }
+    .hint.is-new { color: #34d399; }
+
+    .connection-pair {
+      display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.85rem;
+      align-items: center;
+      padding: 0.85rem; background: rgba(255, 255, 255, 0.02);
+      border-radius: 0.5rem;
+    }
+    .connection-end { display: flex; flex-direction: column; gap: 0.3rem; }
+    .connection-arrow { font-size: 1.5rem; color: var(--accent); text-align: center; }
+    .conn-card {
+      padding: 0.6rem 0.7rem; background: var(--bg-2); border: 1px solid var(--line);
+      border-radius: 0.4rem; font-size: 0.85rem;
+    }
+    .conn-card__title { font-weight: 700; }
+    .conn-card__meta { font-size: 0.72rem; color: var(--dim); margin-top: 0.15rem; }
+
+    /* ===== Smart Add proposal ===== */
+    .proposal-section { padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); margin-bottom: 0.5rem; }
+    .proposal-section:last-child { border: none; padding: 0; margin: 0; }
+    .proposal-section h3 {
+      font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em;
+      color: var(--dim); margin: 0 0 0.6rem; font-weight: 700;
+    }
+    .proposal-row {
+      display: grid; grid-template-columns: auto 1fr; gap: 0.7rem; align-items: start;
+      padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 0.45rem;
+      background: var(--bg-2); margin-bottom: 0.4rem;
+    }
+    .proposal-row input[type="checkbox"] {
+      width: 16px; height: 16px; margin-top: 0.3rem; accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .proposal-row__main { display: flex; flex-direction: column; gap: 0.35rem; }
+    .proposal-row__title-row {
+      display: grid; grid-template-columns: 1fr 80px 120px; gap: 0.5rem; align-items: center;
+    }
+    .proposal-row__main input,
+    .proposal-row__main select,
+    .proposal-row__main textarea {
+      background: var(--bg); color: var(--fg);
+      border: 1px solid var(--line); border-radius: 0.3rem;
+      padding: 0.4rem 0.55rem; font: inherit; font-size: 0.85rem;
+    }
+    .proposal-row__main input[name="title"] { font-weight: 700; }
+    .proposal-row__sub {
+      font-size: 0.75rem; color: var(--dim); display: flex; gap: 0.5rem; align-items: center;
+    }
+    .proposal-row__sub .badge--rel {
+      background: rgba(167, 139, 250, 0.14);
+      color: #a78bfa;
+      padding: 0.1rem 0.55rem; border-radius: 999px;
+      font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700;
+    }
+    .proposal-row__rationale { font-style: italic; color: var(--muted); font-size: 0.8rem; line-height: 1.45; margin: 0; }
+
+    .proposal-conf {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      padding: 0.18rem 0.6rem; border-radius: 999px;
+      font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;
+    }
+    .proposal-conf--high { background: rgba(52, 211, 153, 0.12); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.3); }
+    .proposal-conf--medium { background: rgba(245, 158, 11, 0.12); color: var(--accent); border: 1px solid rgba(245, 158, 11, 0.3); }
+    .proposal-conf--low { background: rgba(251, 113, 133, 0.12); color: #fb7185; border: 1px solid rgba(251, 113, 133, 0.3); }
+
+    .proposal-meta { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.85rem; }
+    .proposal-source { color: var(--dim); font-size: 0.78rem; }
+    .proposal-notes {
+      padding: 0.55rem 0.75rem; background: rgba(255, 255, 255, 0.02);
+      border-left: 2px solid var(--accent); border-radius: 0.3rem;
+      font-size: 0.85rem; color: var(--muted); font-style: italic;
+      margin: 0 0 0.85rem;
+    }
+
+    /* ===== Toasts ===== */
+    .toast-stack {
+      position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 1000;
+      display: flex; flex-direction: column; gap: 0.5rem;
+      pointer-events: none;
+    }
+    .toast {
+      background: #1a1a1a; border: 1px solid rgba(245, 158, 11, 0.4);
+      border-left: 3px solid var(--accent);
+      border-radius: 0.4rem; padding: 0.7rem 1rem;
+      color: var(--fg); font-size: 0.88rem;
+      box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+      pointer-events: auto;
+      animation: toast-in 200ms ease, toast-out 200ms ease 2.7s forwards;
+    }
+    .toast.is-error { border-left-color: #fb7185; border-color: rgba(251, 113, 133, 0.4); }
+    @keyframes toast-in { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes toast-out { from { transform: translateX(0); opacity: 1; } to { transform: translateX(20px); opacity: 0; } }
+  </style>
+
+  <script>
+    type Work = { id: string; slug: string; title: string; year: number | null; medium: string; summary: string | null; primaryCreator: string | null; inboundCount: number; outboundCount: number; updated_at: string };
+    type Agent = { id: string; slug: string; title: string; agent_type: string; bio: string | null; birth_year: number | null; death_year: number | null; nationality: string | null; workCount: number; updated_at: string };
+    type Proposal = {
+      primaryWork: { title: string; year: number | null; medium: string; summary: string };
+      agents: Array<{ name: string; type: "person" | "organization" | "group"; role: string }>;
+      relatedWorks: Array<{ title: string; year: number | null; medium: string; relationship: string; rationale: string }>;
+      confidence: "high" | "medium" | "low";
+      notes: string;
+      source: { url: string; fetchedTitle?: string; sourceType: string };
+    };
+
+    const MEDIUM_RGB: Record<string, string> = {
+      film: "245, 158, 11", book: "167, 139, 250", game: "34, 211, 238", tv: "251, 113, 133",
+      music: "52, 211, 153", comic: "251, 191, 36", art: "244, 114, 182", essay: "148, 163, 184",
+      poem: "148, 163, 184", play: "253, 164, 175", movement: "232, 121, 249",
+    };
+    const MEDIUM_GLYPH: Record<string, string> = {
+      film: "▶", book: "❦", game: "◆", tv: "▣", music: "♪", comic: "❖",
+      art: "✦", essay: "¶", poem: "❧", play: "Ω", movement: "✺",
+    };
+    const MEDIUMS: Array<[string, string]> = [
+      ["film","Film"],["book","Book"],["game","Game"],["tv","TV"],["music","Music"],
+      ["comic","Comic"],["art","Art"],["essay","Essay"],["poem","Poem"],["play","Play"],["movement","Movement"],
+    ];
+    const REL_TYPES: Array<[string, string]> = [
+      ["influence","Influence"],["adaptation","Adaptation"],["homage","Homage"],
+      ["remake","Remake"],["sequel","Sequel"],["parody","Parody"],
+      ["spiritual_successor","Spiritual successor"],["movement","Movement"],["stylistic","Stylistic"],
+    ];
+
+    const grid = document.getElementById("works-grid") as HTMLElement | null;
+    if (grid) {
+      let works: Work[] = JSON.parse(grid.dataset.works || "[]");
+      let agents: Agent[] = JSON.parse((document.getElementById("agents-list") as HTMLElement).dataset.agents || "[]");
+      let sessionAdded = 0;
+      let linkMode = false;
+      let linkSource: Work | null = null;
+
+      const filterInput = document.getElementById("filter-input") as HTMLInputElement;
+      const filterMedium = document.getElementById("filter-medium") as HTMLSelectElement;
+      const linkBanner = document.getElementById("link-banner") as HTMLElement;
+      const linkStatus = document.getElementById("link-status") as HTMLElement;
+      const linkBtn = document.getElementById("link-mode-btn") as HTMLButtonElement;
+      const linkCancel = document.getElementById("link-cancel") as HTMLButtonElement;
+      const sessionNum = document.getElementById("session-num") as HTMLElement;
+
+      function escape(s: unknown): string {
+        return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+      function initial(s: string): string {
+        return (s || "?").trim().split(/\s+/).map((p) => p[0] || "").join("").slice(0, 2).toUpperCase();
+      }
+
+      function toast(msg: string, opts: { error?: boolean } = {}): void {
+        const stack = document.getElementById("toast-stack")!;
+        const el = document.createElement("div");
+        el.className = "toast" + (opts.error ? " is-error" : "");
+        el.textContent = msg;
+        stack.appendChild(el);
+        setTimeout(() => el.remove(), 3000);
+      }
+
+      function hashSeed(s: string): number {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < s.length; i++) {
+          h ^= s.charCodeAt(i);
+          h = Math.imul(h, 0x01000193) >>> 0;
+        }
+        return h >>> 0;
+      }
+      function sparkDots(slug: string): string {
+        let h = hashSeed(slug || "x");
+        const count = 4 + (h % 3); // 4-6 sparks
+        const dots: string[] = [];
+        for (let i = 0; i < count; i++) {
+          h = Math.imul(h, 0x9e3779b1) >>> 0;
+          const x = 8 + (h % 84);
+          h = Math.imul(h, 0x9e3779b1) >>> 0;
+          const y = 8 + (h % 84);
+          h = Math.imul(h, 0x9e3779b1) >>> 0;
+          const r = 4 + (h % 7);
+          h = Math.imul(h, 0x9e3779b1) >>> 0;
+          const o = (0.4 + ((h % 60) / 100)).toFixed(2);
+          dots.push(`<span class="spark" style="--x:${x}%;--y:${y}%;--r:${r}px;--o:${o};"></span>`);
+        }
+        return dots.join("");
+      }
+      function serial(slug: string): string {
+        return String((hashSeed(slug) % 999) + 1).padStart(3, "0");
+      }
+
+      function renderWorks(): void {
+        const q = filterInput.value.trim().toLowerCase();
+        const m = filterMedium.value;
+        const filtered = works.filter((w) => {
+          if (m && w.medium !== m) return false;
+          if (!q) return true;
+          return (
+            w.title.toLowerCase().includes(q) ||
+            (w.primaryCreator?.toLowerCase().includes(q) ?? false)
+          );
+        });
+        if (filtered.length === 0) {
+          grid.innerHTML = `<p class="dim" style="grid-column: 1 / -1; padding: 2rem; text-align: center;">${
+            works.length === 0 ? 'No works yet. Hit <kbd>n</kbd> or paste a URL above.' : "No works match this filter."
+          }</p>`;
+          return;
+        }
+        grid.innerHTML = filtered
+          .map((w) => {
+            const rgb = MEDIUM_RGB[w.medium] ?? "163, 163, 163";
+            const glyph = MEDIUM_GLYPH[w.medium] ?? "✦";
+            const isSource = linkSource?.id === w.id;
+            const isCandidate = linkMode && linkSource && linkSource.id !== w.id;
+            return `
+              <article class="cur-card${isSource ? ' is-link-source' : ''}${isCandidate ? ' is-link-candidate' : ''}"
+                   style="--rgb: ${rgb};" data-id="${escape(w.id)}" data-slug="${escape(w.slug)}">
+                <div class="cur-card__actions">
+                  <button class="cur-card__action" data-action="edit-work" data-id="${escape(w.id)}" title="Edit">✎</button>
+                  <button class="cur-card__action cur-card__action--link" data-action="link-from" data-id="${escape(w.id)}" title="Link from this">⊸</button>
+                  <button class="cur-card__action cur-card__action--del" data-action="delete-work" data-id="${escape(w.id)}" title="Delete">×</button>
+                </div>
+                <div class="cur-card__art">
+                  <div class="cur-card__sparks">${sparkDots(w.slug || w.id)}</div>
+                  <div class="cur-card__glyph">${glyph}</div>
+                  ${w.year ? `<div class="cur-card__year-stamp">${w.year}</div>` : ''}
+                </div>
+                <div class="cur-card__band">
+                  <span class="cur-card__medium-label">${escape(w.medium)}</span>
+                  <span class="cur-card__serial">№ ${serial(w.slug || w.id)}</span>
+                </div>
+                <div class="cur-card__face">
+                  <h3 class="cur-card__title">${escape(w.title)}</h3>
+                  <p class="cur-card__creator${!w.primaryCreator ? ' cur-card__creator-empty' : ''}">${
+                    w.primaryCreator ? escape(w.primaryCreator) : 'no creator yet'
+                  }</p>
+                  <div class="cur-card__stats">
+                    <span class="cur-card__stat">
+                      <span class="cur-card__stat-arrow">←</span>
+                      <strong>${w.inboundCount}</strong>
+                      <span class="cur-card__stat-lbl">in</span>
+                    </span>
+                    <span class="cur-card__stat">
+                      <span class="cur-card__stat-arrow">↗</span>
+                      <strong>${w.outboundCount}</strong>
+                      <span class="cur-card__stat-lbl">out</span>
+                    </span>
+                  </div>
+                </div>
+              </article>`;
+          })
+          .join("");
+      }
+
+      function renderAgents(): void {
+        const list = document.getElementById("agents-list") as HTMLElement;
+        if (agents.length === 0) {
+          list.innerHTML = `<p class="dim" style="padding: 1rem; text-align: center; grid-column: 1 / -1;">No agents yet. Hit <kbd>a</kbd> to add one.</p>`;
+          return;
+        }
+        list.innerHTML = agents.map((a) => {
+          const lifespan = a.birth_year
+            ? a.death_year ? `${a.birth_year}–${a.death_year}` : `b. ${a.birth_year}`
+            : "";
+          return `
+            <div class="agent-row" data-action="edit-agent" data-id="${escape(a.id)}">
+              <div class="agent-row__avatar">${escape(initial(a.title))}</div>
+              <div class="agent-row__main">
+                <div class="agent-row__name">${escape(a.title)}</div>
+                <div class="agent-row__meta">${escape(a.agent_type)}${lifespan ? ` · ${escape(lifespan)}` : ""}</div>
+              </div>
+              <span class="agent-row__count">${a.workCount}</span>
+            </div>`;
+        }).join("");
+      }
+
+      function refreshDatalist(): void {
+        const dl = document.getElementById("agent-options") as HTMLDataListElement;
+        dl.innerHTML = agents.map((a) => `<option value="${escape(a.title)}" data-id="${escape(a.id)}">${escape(a.agent_type)}</option>`).join("");
+      }
+
+      function refreshStats(): void {
+        document.querySelector<HTMLElement>('[data-stat="works"]')!.textContent = String(works.length);
+        document.querySelector<HTMLElement>('[data-stat="agents"]')!.textContent = String(agents.length);
+        sessionNum.textContent = String(sessionAdded);
+      }
+
+      filterInput.addEventListener("input", renderWorks);
+      filterMedium.addEventListener("change", renderWorks);
+
+      function setLinkMode(on: boolean): void {
+        linkMode = on;
+        linkSource = null;
+        linkBanner.hidden = !on;
+        linkBtn.setAttribute("aria-pressed", on ? "true" : "false");
+        if (on) linkStatus.textContent = "Click a source work…";
+        renderWorks();
+      }
+      linkBtn.addEventListener("click", () => setLinkMode(!linkMode));
+      linkCancel.addEventListener("click", () => setLinkMode(false));
+
+      grid.addEventListener("click", async (ev) => {
+        const target = ev.target as HTMLElement;
+        const action = target.closest<HTMLElement>("[data-action]")?.dataset.action;
+        const card = target.closest<HTMLElement>(".cur-card");
+        if (!card) return;
+        const id = card.dataset.id!;
+        const work = works.find((w) => w.id === id);
+        if (!work) return;
+
+        if (action === "edit-work") {
+          ev.stopPropagation();
+          openWorkModal(work);
+          return;
+        }
+        if (action === "link-from") {
+          ev.stopPropagation();
+          if (!linkMode) setLinkMode(true);
+          linkSource = work;
+          linkStatus.textContent = `Source: ${work.title}. Now click a target.`;
+          renderWorks();
+          return;
+        }
+        if (action === "delete-work") {
+          ev.stopPropagation();
+          if (!window.confirm(`Delete "${work.title}"? This also removes its connections and contributions.`)) return;
+          const res = await fetch(`/api/curate/works/${work.id}`, { method: "DELETE" });
+          if (res.ok) {
+            works = works.filter((w) => w.id !== id);
+            renderWorks(); refreshStats();
+            toast(`Deleted "${work.title}"`);
+          } else {
+            toast("Delete failed", { error: true });
+          }
+          return;
+        }
+
+        if (linkMode) {
+          if (!linkSource) {
+            linkSource = work;
+            linkStatus.textContent = `Source: ${work.title}. Now click a target.`;
+            renderWorks();
+          } else if (linkSource.id !== work.id) {
+            openConnectionModal(linkSource, work);
+          }
+        }
+      });
+
+      (document.getElementById("agents-list") as HTMLElement).addEventListener("click", (ev) => {
+        const row = (ev.target as HTMLElement).closest<HTMLElement>(".agent-row");
+        if (!row) return;
+        const a = agents.find((x) => x.id === row.dataset.id);
+        if (a) openAgentModal(a);
+      });
+
+      const workDialog = document.getElementById("work-modal") as HTMLDialogElement;
+      const agentDialog = document.getElementById("agent-modal") as HTMLDialogElement;
+      const connDialog = document.getElementById("connection-modal") as HTMLDialogElement;
+      const proposalDialog = document.getElementById("proposal-modal") as HTMLDialogElement;
+
+      document.querySelectorAll<HTMLButtonElement>("[data-open]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const what = btn.dataset.open;
+          if (what === "work") openWorkModal();
+          else if (what === "agent") openAgentModal();
+        });
+      });
+      document.querySelectorAll<HTMLButtonElement>("[data-close]").forEach((btn) => {
+        btn.addEventListener("click", () => btn.closest("dialog")?.close());
+      });
+
+      function openWorkModal(work?: Work): void {
+        const form = document.getElementById("work-form") as HTMLFormElement;
+        form.reset();
+        (form.elements.namedItem("id") as HTMLInputElement).value = work?.id ?? "";
+        (document.getElementById("work-modal-title") as HTMLElement).textContent = work ? "Edit work" : "New work";
+        if (work) {
+          (form.elements.namedItem("title") as HTMLInputElement).value = work.title;
+          if (work.year) (form.elements.namedItem("year") as HTMLInputElement).value = String(work.year);
+          (form.elements.namedItem("medium") as HTMLSelectElement).value = work.medium;
+          if (work.summary) (form.elements.namedItem("summary") as HTMLTextAreaElement).value = work.summary;
+        }
+        (document.getElementById("creator-fieldset") as HTMLFieldSetElement).hidden = !!work;
+        refreshDatalist();
+        workDialog.showModal();
+        setTimeout(() => (form.elements.namedItem("title") as HTMLInputElement).focus(), 50);
+      }
+
+      function openAgentModal(agent?: Agent): void {
+        const form = document.getElementById("agent-form") as HTMLFormElement;
+        form.reset();
+        (form.elements.namedItem("id") as HTMLInputElement).value = agent?.id ?? "";
+        (document.getElementById("agent-modal-title") as HTMLElement).textContent = agent ? "Edit agent" : "New agent";
+        if (agent) {
+          (form.elements.namedItem("title") as HTMLInputElement).value = agent.title;
+          (form.elements.namedItem("agent_type") as HTMLSelectElement).value = agent.agent_type;
+          if (agent.bio) (form.elements.namedItem("bio") as HTMLTextAreaElement).value = agent.bio;
+          if (agent.birth_year) (form.elements.namedItem("birth_year") as HTMLInputElement).value = String(agent.birth_year);
+          if (agent.death_year) (form.elements.namedItem("death_year") as HTMLInputElement).value = String(agent.death_year);
+          if (agent.nationality) (form.elements.namedItem("nationality") as HTMLInputElement).value = agent.nationality;
+        }
+        agentDialog.showModal();
+        setTimeout(() => (form.elements.namedItem("title") as HTMLInputElement).focus(), 50);
+      }
+
+      function openConnectionModal(source: Work, target: Work): void {
+        const form = document.getElementById("connection-form") as HTMLFormElement;
+        form.reset();
+        const renderEnd = (w: Work) => `
+          <div class="conn-card__title">${escape(w.title)}</div>
+          <div class="conn-card__meta">${escape(w.medium)}${w.year ? ` · ${w.year}` : ""}</div>
+        `;
+        (document.getElementById("connection-source") as HTMLElement).innerHTML = renderEnd(source);
+        (document.getElementById("connection-target") as HTMLElement).innerHTML = renderEnd(target);
+        (form as any).dataset.sourceId = source.id;
+        (form as any).dataset.targetId = target.id;
+        connDialog.showModal();
+        setTimeout(() => (form.elements.namedItem("connection_type") as HTMLSelectElement).focus(), 50);
+      }
+
+      (document.getElementById("work-form") as HTMLFormElement).addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const form = ev.target as HTMLFormElement;
+        const data = new FormData(form);
+        const id = data.get("id") as string;
+        const isEdit = !!id;
+        const payload: any = {
+          title: data.get("title"),
+          year: data.get("year") ? Number(data.get("year")) : null,
+          medium: data.get("medium"),
+          summary: data.get("summary"),
+        };
+        if (!isEdit) {
+          const creatorName = (data.get("creator_search") as string)?.trim();
+          const creatorRole = (data.get("creator_role") as string)?.trim();
+          if (creatorName && creatorRole) {
+            const existing = agents.find((a) => a.title.toLowerCase() === creatorName.toLowerCase());
+            if (existing) payload.primaryCreator = { agentId: existing.id, role: creatorRole };
+            else payload.primaryCreator = { newAgent: { title: creatorName, agent_type: (data.get("creator_type") as string) || "person" }, role: creatorRole };
+          }
+        }
+        const url = isEdit ? `/api/curate/works/${id}` : "/api/curate/works";
+        const method = isEdit ? "PATCH" : "POST";
+        const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+        if (!res.ok) { const err = await res.json().catch(() => ({})); toast(err.error || "Save failed", { error: true }); return; }
+        await reloadAll();
+        sessionAdded += isEdit ? 0 : 1; refreshStats();
+        toast(isEdit ? "Updated" : `Added "${payload.title}"`);
+        workDialog.close();
+      });
+
+      (document.getElementById("agent-form") as HTMLFormElement).addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const form = ev.target as HTMLFormElement;
+        const data = new FormData(form);
+        const id = data.get("id") as string;
+        const isEdit = !!id;
+        const payload: any = {
+          title: data.get("title"),
+          agent_type: data.get("agent_type"),
+          bio: data.get("bio"),
+          birth_year: data.get("birth_year") ? Number(data.get("birth_year")) : null,
+          death_year: data.get("death_year") ? Number(data.get("death_year")) : null,
+          nationality: data.get("nationality"),
+        };
+        const url = isEdit ? `/api/curate/agents/${id}` : "/api/curate/agents";
+        const method = isEdit ? "PATCH" : "POST";
+        const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+        if (!res.ok) { const err = await res.json().catch(() => ({})); toast(err.error || "Save failed", { error: true }); return; }
+        await reloadAll();
+        sessionAdded += isEdit ? 0 : 1; refreshStats();
+        toast(isEdit ? "Updated" : `Added "${payload.title}"`);
+        agentDialog.close();
+      });
+
+      (document.getElementById("connection-form") as HTMLFormElement).addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const form = ev.target as HTMLFormElement;
+        const data = new FormData(form);
+        const sourceId = (form as any).dataset.sourceId as string;
+        const targetId = (form as any).dataset.targetId as string;
+        const payload = {
+          sourceWorkId: sourceId,
+          targetWorkId: targetId,
+          connectionType: data.get("connection_type"),
+          theory: data.get("theory") || null,
+          confidence: data.get("confidence") ? Number(data.get("confidence")) : null,
+        };
+        const res = await fetch("/api/curate/connections", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+        if (!res.ok) { const err = await res.json().catch(() => ({})); toast(err.error || "Save failed", { error: true }); return; }
+        await reloadAll();
+        sessionAdded += 1; refreshStats();
+        toast("Connection saved");
+        connDialog.close();
+        setLinkMode(false);
+      });
+
+      // ===== Smart Add =====
+      const smartForm = document.getElementById("smart-add-form") as HTMLFormElement;
+      const smartInput = document.getElementById("smart-add-input") as HTMLInputElement;
+      const smartBtn = smartForm.querySelector<HTMLButtonElement>(".smart-add__btn")!;
+      const smartLabel = smartForm.querySelector<HTMLElement>(".smart-add__btn-label")!;
+      const smartSpinner = smartForm.querySelector<HTMLElement>(".smart-add__btn-spinner")!;
+
+      smartForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const url = smartInput.value.trim();
+        if (!url) return;
+        smartForm.classList.add("is-loading");
+        smartBtn.disabled = true;
+        smartLabel.textContent = "Reading…";
+        smartSpinner.hidden = false;
+        try {
+          const res = await fetch("/api/curate/smart-add", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ url }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Extraction failed");
+          openProposalModal(data.proposal as Proposal);
+          smartInput.value = "";
+        } catch (e) {
+          toast((e as Error).message, { error: true });
+        } finally {
+          smartForm.classList.remove("is-loading");
+          smartBtn.disabled = false;
+          smartLabel.textContent = "Extract";
+          smartSpinner.hidden = true;
+        }
+      });
+
+      function openProposalModal(p: Proposal): void {
+        const body = document.getElementById("proposal-body") as HTMLElement;
+        body.dataset.proposal = JSON.stringify(p);
+
+        const mediumOpts = MEDIUMS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+        const relOpts = REL_TYPES.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+        const typeOpts = `<option value="person">Person</option><option value="organization">Organization</option><option value="group">Group</option>`;
+
+        const primary = p.primaryWork;
+        const primaryHtml = `
+          <section class="proposal-section">
+            <h3>Primary work</h3>
+            <div class="proposal-row" data-kind="primary">
+              <input type="checkbox" data-include checked />
+              <div class="proposal-row__main">
+                <div class="proposal-row__title-row">
+                  <input data-field="title" value="${escape(primary.title)}" placeholder="Title" />
+                  <input data-field="year" type="number" value="${primary.year ?? ""}" placeholder="Year" />
+                  <select data-field="medium">${mediumOpts}</select>
+                </div>
+                <textarea data-field="summary" rows="2" placeholder="Summary">${escape(primary.summary)}</textarea>
+              </div>
+            </div>
+          </section>
+        `;
+
+        const agentsHtml = p.agents.length === 0 ? "" : `
+          <section class="proposal-section">
+            <h3>Agents (${p.agents.length})</h3>
+            ${p.agents.map((a, i) => `
+              <div class="proposal-row" data-kind="agent" data-idx="${i}">
+                <input type="checkbox" data-include checked />
+                <div class="proposal-row__main">
+                  <div class="proposal-row__title-row">
+                    <input data-field="name" value="${escape(a.name)}" placeholder="Name" />
+                    <select data-field="type">${typeOpts}</select>
+                    <input data-field="role" value="${escape(a.role)}" placeholder="Role" />
+                  </div>
+                </div>
+              </div>`).join("")}
+          </section>`;
+
+        const relHtml = p.relatedWorks.length === 0 ? "" : `
+          <section class="proposal-section">
+            <h3>Related works — these will be created and connected to the primary (${p.relatedWorks.length})</h3>
+            ${p.relatedWorks.map((rw, i) => `
+              <div class="proposal-row" data-kind="related" data-idx="${i}">
+                <input type="checkbox" data-include checked />
+                <div class="proposal-row__main">
+                  <div class="proposal-row__title-row">
+                    <input data-field="title" value="${escape(rw.title)}" placeholder="Title" />
+                    <input data-field="year" type="number" value="${rw.year ?? ""}" placeholder="Year" />
+                    <select data-field="medium">${mediumOpts}</select>
+                  </div>
+                  <div class="proposal-row__sub">
+                    <span class="badge--rel">${escape(rw.relationship)}</span>
+                    <select data-field="relationship" style="font-size: 0.8rem; padding: 0.25rem 0.4rem;">${relOpts}</select>
+                  </div>
+                  <p class="proposal-row__rationale">${escape(rw.rationale)}</p>
+                </div>
+              </div>`).join("")}
+          </section>`;
+
+        const meta = `
+          <div class="proposal-meta">
+            <span class="proposal-conf proposal-conf--${p.confidence}">${p.confidence} confidence</span>
+            <span class="proposal-source">via ${escape(p.source.sourceType)} · <a href="${escape(p.source.url)}" target="_blank" rel="noopener">${escape(p.source.fetchedTitle || p.source.url)}</a></span>
+          </div>
+          ${p.notes ? `<p class="proposal-notes">${escape(p.notes)}</p>` : ""}
+        `;
+
+        body.innerHTML = meta + primaryHtml + agentsHtml + relHtml;
+
+        // Pre-fill medium/type/relationship selects
+        body.querySelectorAll<HTMLElement>(".proposal-row").forEach((row) => {
+          const kind = row.dataset.kind!;
+          if (kind === "primary") (row.querySelector('[data-field="medium"]') as HTMLSelectElement).value = primary.medium;
+          else if (kind === "agent") {
+            const idx = Number(row.dataset.idx);
+            (row.querySelector('[data-field="type"]') as HTMLSelectElement).value = p.agents[idx].type;
+          } else if (kind === "related") {
+            const idx = Number(row.dataset.idx);
+            (row.querySelector('[data-field="medium"]') as HTMLSelectElement).value = p.relatedWorks[idx].medium;
+            (row.querySelector('[data-field="relationship"]') as HTMLSelectElement).value = p.relatedWorks[idx].relationship;
+          }
+        });
+
+        const hint = document.getElementById("proposal-hint") as HTMLElement;
+        hint.textContent = "Edit anything before saving. Uncheck rows to skip.";
+
+        proposalDialog.showModal();
+      }
+
+      (document.getElementById("proposal-save") as HTMLButtonElement).addEventListener("click", async () => {
+        const body = document.getElementById("proposal-body") as HTMLElement;
+        const original: Proposal = JSON.parse(body.dataset.proposal || "null");
+        if (!original) return;
+
+        const readRow = (row: HTMLElement, fields: string[]) => {
+          const out: any = { include: (row.querySelector<HTMLInputElement>("[data-include]")!).checked };
+          fields.forEach((f) => {
+            const el = row.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-field="${f}"]`);
+            if (el) out[f] = el instanceof HTMLInputElement && el.type === "number"
+              ? (el.value ? Number(el.value) : null)
+              : el.value;
+          });
+          return out;
+        };
+
+        const primaryRow = body.querySelector<HTMLElement>('[data-kind="primary"]')!;
+        const primary = readRow(primaryRow, ["title", "year", "medium", "summary"]);
+        const agentRows = [...body.querySelectorAll<HTMLElement>('[data-kind="agent"]')];
+        const agents = agentRows.map((r) => readRow(r, ["name", "type", "role"]));
+        const relRows = [...body.querySelectorAll<HTMLElement>('[data-kind="related"]')];
+        const related = relRows.map((r) => readRow(r, ["title", "year", "medium", "relationship"]));
+
+        const saveBtn = document.getElementById("proposal-save") as HTMLButtonElement;
+        saveBtn.disabled = true; saveBtn.textContent = "Saving…";
+
+        try {
+          const res = await fetch("/api/curate/smart-add", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              commit: {
+                primaryWork: primary,
+                agents,
+                relatedWorks: related,
+              },
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Save failed");
+          const counts = data.created;
+          const summary = [
+            counts.workId ? "1 work" : null,
+            counts.relatedWorkIds.length ? `${counts.relatedWorkIds.length} related` : null,
+            counts.agentIds.length ? `${counts.agentIds.length} agent${counts.agentIds.length === 1 ? "" : "s"}` : null,
+            counts.connectionIds.length ? `${counts.connectionIds.length} connection${counts.connectionIds.length === 1 ? "" : "s"}` : null,
+          ].filter(Boolean).join(" · ");
+          await reloadAll();
+          sessionAdded += [counts.workId ? 1 : 0, counts.relatedWorkIds.length, counts.agentIds.length, counts.connectionIds.length].reduce((a, b) => a + b, 0);
+          refreshStats();
+          toast(`Saved: ${summary || "nothing selected"}`);
+          proposalDialog.close();
+        } catch (e) {
+          toast((e as Error).message, { error: true });
+        } finally {
+          saveBtn.disabled = false; saveBtn.textContent = "Save selected";
+        }
+      });
+
+      async function reloadAll(): Promise<void> {
+        const [w, a] = await Promise.all([
+          fetch("/api/curate/works").then((r) => r.json()),
+          fetch("/api/curate/agents").then((r) => r.json()),
+        ]);
+        works = w.works ?? [];
+        agents = a.agents ?? [];
+        renderWorks(); renderAgents(); refreshDatalist();
+      }
+
+      document.addEventListener("keydown", (ev) => {
+        if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement || ev.target instanceof HTMLSelectElement) return;
+        if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+        if (workDialog.open || agentDialog.open || connDialog.open || proposalDialog.open) return;
+        if (ev.key === "n") { ev.preventDefault(); openWorkModal(); }
+        else if (ev.key === "a") { ev.preventDefault(); openAgentModal(); }
+        else if (ev.key === "l") { ev.preventDefault(); setLinkMode(!linkMode); }
+        else if (ev.key === "/") { ev.preventDefault(); filterInput.focus(); }
+        else if (ev.key === "Escape" && linkMode) { setLinkMode(false); }
+      });
+
+      const creatorSearch = document.querySelector<HTMLInputElement>("input[name='creator_search']")!;
+      const creatorHint = document.getElementById("creator-hint") as HTMLElement;
+      const creatorTypeSel = document.querySelector<HTMLSelectElement>(".creator-type")!;
+      creatorSearch.addEventListener("input", () => {
+        const v = creatorSearch.value.trim();
+        if (!v) { creatorHint.textContent = ""; creatorHint.classList.remove("is-new"); creatorTypeSel.hidden = true; return; }
+        const match = agents.find((a) => a.title.toLowerCase() === v.toLowerCase());
+        if (match) {
+          creatorHint.textContent = `Linking to existing ${match.agent_type} "${match.title}".`;
+          creatorHint.classList.remove("is-new");
+          creatorTypeSel.hidden = true;
+        } else {
+          creatorHint.textContent = `Will create a new agent named "${v}".`;
+          creatorHint.classList.add("is-new");
+          creatorTypeSel.hidden = false;
+        }
+      });
+
+      renderWorks(); renderAgents(); refreshDatalist();
+    }
+  </script>
+</Base>

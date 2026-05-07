@@ -1,0 +1,28 @@
+---
+import Base from "../../layouts/Base.astro";
+import LineageGraph from "../../components/LineageGraph.astro";
+import { getWorkBySlug, neighborhoodGraph } from "../../lib/db";
+
+export const prerender = false;
+
+const { slug } = Astro.params;
+if (!slug) return Astro.redirect("/explore");
+
+const work = getWorkBySlug(slug);
+if (!work) return new Response("Work not found", { status: 404 });
+
+const { nodes, edges } = neighborhoodGraph(work.id, 2);
+---
+
+<Base title={`${work.title} lineage — Masparklit`}>
+  <main>
+    <a href={`/work/${work.slug}`} class="back">← Back to {work.title}</a>
+    <h1 class="page-title">Lineage of {work.title}</h1>
+    <p class="page-subtitle">Two-hop neighborhood. {nodes.length} works, {edges.length} connections.</p>
+    <LineageGraph nodes={nodes} edges={edges} centerId={work.id} height="min(80vh, 800px)" />
+  </main>
+
+  <style>
+    .back { color: var(--dim); font-size: 0.85rem; display: inline-block; margin-bottom: 1rem; }
+  </style>
+</Base>

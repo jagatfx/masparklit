@@ -1,0 +1,202 @@
+---
+import Base from "../../layouts/Base.astro";
+import LineageGraph from "../../components/LineageGraph.astro";
+import LogControls from "../../components/LogControls.astro";
+import {
+  getWorkBySlug,
+  neighborhoodGraph,
+  getContributionsForWorkId,
+  enrichWork,
+} from "../../lib/db";
+
+export const prerender = false;
+
+const { slug } = Astro.params;
+if (!slug) return Astro.redirect("/explore");
+
+const work = getWorkBySlug(slug);
+if (!work) return new Response("Work not found", { status: 404 });
+
+const stats = enrichWork(work);
+const { nodes, edges } = neighborhoodGraph(work.id, 1);
+const contributions = getContributionsForWorkId(work.id);
+
+const mediumColor: Record<string, string> = {
+  film: "245, 158, 11", book: "167, 139, 250", game: "34, 211, 238",
+  tv: "251, 113, 133", music: "52, 211, 153", comic: "251, 191, 36",
+  art: "244, 114, 182", essay: "148, 163, 184", poem: "148, 163, 184",
+  play: "253, 164, 175", movement: "232, 121, 249",
+};
+const mediumGlyph: Record<string, string> = {
+  film: "▶", book: "❦", game: "◆", tv: "▣", music: "♪",
+  comic: "❖", art: "✦", essay: "¶", poem: "❧", play: "Ω", movement: "✺",
+};
+const rgb = mediumColor[work.medium] ?? "163, 163, 163";
+const glyph = mediumGlyph[work.medium] ?? "✦";
+
+const inboundCount = edges.filter((e) => e.target === work.id).length;
+const outboundCount = edges.filter((e) => e.source === work.id).length;
+---
+
+<Base title={`${work.title} — Masparklit`} description={work.summary ?? undefined}>
+  <main>
+    <article class="work-hero" style={`--rgb: ${rgb};`}>
+      <div class="work-hero__halo" aria-hidden="true"></div>
+      {work.year && <div class="work-hero__year-bg" aria-hidden="true">{work.year}</div>}
+
+      <header class="work-hero__head">
+        <span class="work-hero__medium">
+          <span class="work-hero__glyph">{glyph}</span>
+          <span>{work.medium}</span>
+        </span>
+        <span class="work-hero__year-pill">{work.year ?? "—"}</span>
+      </header>
+
+      <h1 class="work-hero__title">{work.title}</h1>
+
+      {contributions.length > 0 && (
+        <ul class="work-hero__creators">
+          {contributions.map((c) => (
+            <li>
+              <span class="creator-role">{c.role}</span>
+              <a href={`/agent/${c.agent_slug}`} class="creator-name">{c.agent_title}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {work.summary && <p class="work-hero__summary">{work.summary}</p>}
+
+      <footer class="work-hero__stats">
+        <div class="hero-stat">
+          <span class="hero-stat__arrow">←</span>
+          <span class="hero-stat__num">{stats.inboundCount}</span>
+          <span class="hero-stat__lbl">influence{stats.inboundCount === 1 ? "" : "s"} on this</span>
+        </div>
+        <div class="hero-stat">
+          <span class="hero-stat__arrow">↗</span>
+          <span class="hero-stat__num">{stats.outboundCount}</span>
+          <span class="hero-stat__lbl">work{stats.outboundCount === 1 ? "" : "s"} influenced</span>
+        </div>
+        <a href={`/lineage/${work.slug}`} class="hero-stat__expand">Expand to 2-hop view →</a>
+      </footer>
+    </article>
+
+    <LogControls workSlug={work.slug} workTitle={work.title} />
+
+    <section class="lineage-section">
+      <div class="lineage-section__head">
+        <h2 class="lineage-section__title">Lineage</h2>
+        <p class="lineage-section__sub">
+          1-hop neighborhood. Click an edge to read the connection theory; click any node to navigate.
+        </p>
+      </div>
+      <LineageGraph nodes={nodes} edges={edges} centerId={work.id} />
+    </section>
+
+    {edges.length === 0 && (
+      <p class="empty">No connections recorded yet. Add some in the <a href="/_emdash/admin">admin panel</a>.</p>
+    )}
+  </main>
+
+  <style>
+    .work-hero {
+      position: relative;
+      padding: 1.5rem 1.6rem 1.4rem;
+      background:
+        linear-gradient(160deg, rgba(var(--rgb), 0.13) 0%, rgba(var(--rgb), 0.03) 38%, rgba(20,20,20,0) 70%),
+        linear-gradient(180deg, #161616 0%, #0e0e0e 100%);
+      border: 1px solid rgba(var(--rgb), 0.26);
+      border-radius: 0.85rem;
+      overflow: hidden; isolation: isolate;
+      margin-bottom: 1rem;
+    }
+    .work-hero__halo {
+      position: absolute; inset: -20% -10% auto auto;
+      width: min(440px, 80%); height: min(280px, 60%);
+      background: radial-gradient(closest-side, rgba(var(--rgb), 0.18), transparent 70%);
+      filter: blur(34px); z-index: 0; pointer-events: none;
+    }
+    .work-hero__year-bg {
+      position: absolute; right: -0.5rem; bottom: -1.5rem;
+      font-size: clamp(4.5rem, 11vw, 8rem);
+      font-weight: 900; letter-spacing: -0.05em;
+      color: rgba(var(--rgb), 0.06);
+      pointer-events: none; user-select: none;
+      font-variant-numeric: tabular-nums;
+      z-index: 0; line-height: 1;
+    }
+    .work-hero > * { position: relative; z-index: 1; }
+
+    .work-hero__head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 0.85rem;
+    }
+    .work-hero__medium {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      color: rgba(var(--rgb), 1); font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.13em; font-size: 0.7rem;
+    }
+    .work-hero__glyph { font-size: 0.85rem; }
+    .work-hero__year-pill {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      color: var(--dim); font-size: 0.75rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .work-hero__title {
+      font-size: clamp(1.65rem, 3.6vw, 2.6rem);
+      font-weight: 800; line-height: 1.05;
+      letter-spacing: -0.035em;
+      margin: 0 0 0.95rem;
+      max-width: 95%;
+      background: linear-gradient(135deg, #f5f5f5 0%, #f5f5f5 60%, rgba(var(--rgb), 1) 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+
+    .work-hero__creators {
+      list-style: none; padding: 0; margin: 0 0 0.95rem;
+      display: flex; gap: 1.1rem; flex-wrap: wrap;
+    }
+    .work-hero__creators li {
+      display: flex; flex-direction: column; gap: 0.05rem;
+    }
+    .creator-role {
+      font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.1em;
+      color: var(--dim); font-weight: 600;
+    }
+    .creator-name { color: var(--fg); font-weight: 600; font-size: 0.88rem; }
+    .creator-name:hover { color: rgba(var(--rgb), 1); text-decoration: none; }
+
+    .work-hero__summary {
+      color: var(--muted); font-size: 0.95rem; line-height: 1.55;
+      max-width: 620px; margin: 0 0 1.1rem;
+    }
+
+    .work-hero__stats {
+      display: flex; align-items: center; gap: 1.1rem; flex-wrap: wrap;
+      padding-top: 0.85rem;
+      border-top: 1px solid rgba(var(--rgb), 0.18);
+    }
+    .hero-stat { display: inline-flex; align-items: baseline; gap: 0.35rem; }
+    .hero-stat__arrow { color: rgba(var(--rgb), 1); font-weight: 700; font-size: 0.95rem; }
+    .hero-stat__num { color: var(--fg); font-weight: 800; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+    .hero-stat__lbl { color: var(--muted); font-size: 0.8rem; }
+    .hero-stat__expand {
+      margin-left: auto;
+      color: rgba(var(--rgb), 1); font-size: 0.82rem; font-weight: 600;
+    }
+
+    @media (max-width: 640px) {
+      .work-hero { padding: 1.25rem 1.15rem; }
+      .hero-stat__expand { margin-left: 0; width: 100%; padding-top: 0.4rem; }
+    }
+
+    .lineage-section { margin-top: 1.5rem; }
+    .lineage-section__head { margin-bottom: 0.4rem; }
+    .lineage-section__title { font-size: 1.05rem; margin: 0 0 0.2rem; font-weight: 700; }
+    .lineage-section__sub { color: var(--dim); margin: 0; font-size: 0.82rem; }
+
+    .empty { color: var(--dim); margin-top: 2rem; text-align: center; padding: 2rem; }
+  </style>
+</Base>

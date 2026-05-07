@@ -1,0 +1,188 @@
+---
+interface Props {
+  workSlug: string;
+  workTitle: string;
+}
+const { workSlug, workTitle } = Astro.props;
+---
+
+<div class="log-controls" data-slug={workSlug} data-title={workTitle}>
+  <div class="signed-out" hidden>
+    <p>
+      <a href={`/signin?return=${encodeURIComponent(Astro.url.pathname)}`}>Sign in</a> to log this work and add it to your lists.
+    </p>
+  </div>
+  <div class="signed-in" hidden>
+    <div class="log-row">
+      <span class="log-label">Log</span>
+      <div class="log-buttons" role="radiogroup">
+        <button type="button" data-status="planned" class="log-btn">Planned</button>
+        <button type="button" data-status="consuming" class="log-btn">In progress</button>
+        <button type="button" data-status="done" class="log-btn">Done</button>
+        <button type="button" data-action="clear" class="log-btn log-btn--clear" hidden>Clear</button>
+      </div>
+    </div>
+    <div class="log-row">
+      <span class="log-label">Lists</span>
+      <div class="lists-row">
+        <select class="list-picker" aria-label="Add to list">
+          <option value="">Add to list…</option>
+        </select>
+        <button type="button" class="log-btn list-new-btn">+ New list</button>
+      </div>
+    </div>
+    <div class="active-lists" hidden></div>
+  </div>
+</div>
+
+<style>
+  .log-controls {
+    padding: 1rem 1.25rem; background: var(--bg-2);
+    border: 1px solid var(--line); border-radius: 0.75rem;
+    margin: 1.25rem 0;
+  }
+  .signed-out p { margin: 0; color: var(--muted); }
+  .signed-in { display: flex; flex-direction: column; gap: 0.6rem; }
+  .log-row { display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap; }
+  .log-label {
+    color: var(--dim); font-size: 0.78rem; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.08em; min-width: 50px;
+  }
+  .log-buttons, .lists-row { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .log-btn {
+    padding: 0.4rem 0.85rem; border-radius: 0.4rem;
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--line); cursor: pointer;
+    font: inherit; font-size: 0.85rem; transition: all 100ms ease;
+  }
+  .log-btn:hover { color: var(--fg); border-color: var(--dim); }
+  .log-btn[aria-pressed="true"], .log-btn.active {
+    background: rgba(245, 158, 11, 0.15); color: var(--accent); border-color: var(--accent);
+  }
+  .log-btn--clear { color: var(--dim); margin-left: auto; }
+  .list-picker {
+    padding: 0.4rem 0.6rem; border-radius: 0.4rem;
+    background: var(--bg); color: var(--fg);
+    border: 1px solid var(--line); font: inherit; font-size: 0.85rem; min-width: 180px;
+  }
+  .active-lists { display: flex; flex-wrap: wrap; gap: 0.4rem; padding-top: 0.4rem; }
+  .active-lists[hidden] { display: none; }
+  .active-list-chip {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    padding: 0.25rem 0.6rem; border-radius: 999px;
+    background: rgba(245, 158, 11, 0.1); color: var(--accent);
+    border: 1px solid rgba(245, 158, 11, 0.3); font-size: 0.78rem;
+  }
+  .active-list-chip a { color: inherit; text-decoration: none; }
+  .active-list-chip button {
+    background: none; border: none; color: inherit; cursor: pointer;
+    font: inherit; padding: 0; font-size: 0.85rem; opacity: 0.6;
+  }
+  .active-list-chip button:hover { opacity: 1; }
+</style>
+
+<script>
+  import {
+    getSession, getLog, setLog, removeLog, listLists, addToList, removeFromList,
+    createList, listsContainingWork, LIST_KIND_LABELS, UnauthorizedError, type ListKind,
+  } from "../lib/viewer-state";
+
+  async function init() {
+    const sess = await getSession();
+    document.querySelectorAll<HTMLElement>(".log-controls").forEach((root) => {
+      const slug = root.dataset.slug!;
+      const signedOut = root.querySelector<HTMLElement>(".signed-out")!;
+      const signedIn = root.querySelector<HTMLElement>(".signed-in")!;
+      signedOut.hidden = sess.signedIn;
+      signedIn.hidden = !sess.signedIn;
+      if (!sess.signedIn) return;
+
+      const buttons = root.querySelectorAll<HTMLButtonElement>("[data-status]");
+      const clearBtn = root.querySelector<HTMLButtonElement>("[data-action='clear']")!;
+      const listPicker = root.querySelector<HTMLSelectElement>(".list-picker")!;
+      const newListBtn = root.querySelector<HTMLButtonElement>(".list-new-btn")!;
+      const activeListsBox = root.querySelector<HTMLDivElement>(".active-lists")!;
+
+      async function refreshLog() {
+        try {
+          const log = await getLog(slug);
+          buttons.forEach((b) => {
+            b.setAttribute("aria-pressed", b.dataset.status === log?.status ? "true" : "false");
+            b.classList.toggle("active", b.dataset.status === log?.status);
+          });
+          clearBtn.hidden = !log;
+        } catch (e) {
+          if (e instanceof UnauthorizedError) location.reload();
+        }
+      }
+
+      async function refreshLists() {
+        try {
+          const [allLists, inLists] = await Promise.all([listLists(), listsContainingWork(slug)]);
+          const inIds = new Set(inLists.map((l) => l.id));
+          listPicker.innerHTML = '<option value="">Add to list…</option>';
+          allLists.filter((l) => !inIds.has(l.id)).forEach((l) => {
+            const opt = document.createElement("option");
+            opt.value = l.id;
+            opt.textContent = `${l.title} · ${LIST_KIND_LABELS[l.kind]}`;
+            listPicker.appendChild(opt);
+          });
+          activeListsBox.innerHTML = "";
+          inLists.forEach((l) => {
+            const chip = document.createElement("span");
+            chip.className = "active-list-chip";
+            const link = document.createElement("a");
+            link.href = `/lists/${l.id}`;
+            link.textContent = l.title;
+            chip.appendChild(link);
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.title = "Remove from list";
+            remove.textContent = "×";
+            remove.addEventListener("click", async () => {
+              await removeFromList(l.id, slug);
+              await refreshLists();
+            });
+            chip.appendChild(remove);
+            activeListsBox.appendChild(chip);
+          });
+          activeListsBox.hidden = inLists.length === 0;
+        } catch (e) {
+          if (e instanceof UnauthorizedError) location.reload();
+        }
+      }
+
+      buttons.forEach((b) =>
+        b.addEventListener("click", async () => {
+          await setLog(slug, { status: b.dataset.status as "planned" | "consuming" | "done" });
+          await refreshLog();
+        }),
+      );
+      clearBtn.addEventListener("click", async () => { await removeLog(slug); await refreshLog(); });
+
+      listPicker.addEventListener("change", async () => {
+        if (!listPicker.value) return;
+        await addToList(listPicker.value, slug);
+        listPicker.value = "";
+        await refreshLists();
+      });
+
+      newListBtn.addEventListener("click", async () => {
+        const title = window.prompt("List title?");
+        if (!title || !title.trim()) return;
+        const kindInput = window.prompt("Kind? recs / movement / group / path", "recs");
+        const kind: ListKind = (["recs", "movement", "group", "path"].includes(kindInput || "") ? kindInput : "recs") as ListKind;
+        const list = await createList({ title: title.trim(), kind });
+        await addToList(list.id, slug);
+        await refreshLists();
+      });
+
+      window.addEventListener("masparklit:state-change", () => { refreshLog(); refreshLists(); });
+      refreshLog();
+      refreshLists();
+    });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+</script>

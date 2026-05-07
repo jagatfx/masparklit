@@ -1,0 +1,207 @@
+---
+import Base from "../layouts/Base.astro";
+import { getAllWorks } from "../lib/db";
+import { currentUser } from "../lib/auth";
+
+export const prerender = false;
+
+const user = currentUser(Astro);
+const works = getAllWorks();
+const worksJson = JSON.stringify(
+  works.map((w) => ({ slug: w.slug, title: w.title, year: w.year, medium: w.medium })),
+);
+---
+
+<Base title="My Lineage — Masparklit">
+  <main>
+    {!user ? (
+      <section class="signin-cta">
+        <h1 class="page-title">Sign in to track your lineage.</h1>
+        <p class="page-subtitle">
+          Log what you've consumed, build lists of recommendations, movements, and viewing paths,
+          and watch your taste graph emerge.
+        </p>
+        <a href="/signin?return=/me" class="cta-button">Sign in / Sign up</a>
+      </section>
+    ) : (
+      <>
+        <h1 class="page-title">My Lineage</h1>
+        <p class="page-subtitle">Welcome, {user.name || user.email || "viewer"}.</p>
+
+        <div class="me-grid">
+          <section>
+            <div class="section-head">
+              <h2>Logs</h2>
+              <div class="filter-tabs" role="tablist">
+                <button type="button" class="tab" data-filter="all" aria-pressed="true">All</button>
+                <button type="button" class="tab" data-filter="planned" aria-pressed="false">Planned</button>
+                <button type="button" class="tab" data-filter="consuming" aria-pressed="false">In progress</button>
+                <button type="button" class="tab" data-filter="done" aria-pressed="false">Done</button>
+              </div>
+            </div>
+            <div id="logs-list" class="logs-list" data-works={worksJson}>
+              <p class="empty">Loading…</p>
+            </div>
+          </section>
+
+          <section>
+            <div class="section-head">
+              <h2>Lists</h2>
+              <button type="button" id="new-list-btn" class="cta">+ New list</button>
+            </div>
+            <div id="lists-list" class="lists-list">
+              <p class="empty">Loading…</p>
+            </div>
+          </section>
+        </div>
+      </>
+    )}
+  </main>
+
+  <style>
+    .signin-cta { padding: 4rem 0; max-width: 600px; }
+    .cta-button {
+      display: inline-block; padding: 0.7rem 1.5rem; border-radius: 0.5rem;
+      background: var(--accent); color: var(--bg); font-weight: 600; text-decoration: none;
+      margin-top: 1rem; font-size: 1rem;
+    }
+    .cta-button:hover { filter: brightness(1.1); text-decoration: none; }
+
+    .me-grid { display: grid; grid-template-columns: 1fr; gap: 3rem; margin-top: 1.5rem; }
+    @media (min-width: 900px) { .me-grid { grid-template-columns: 3fr 2fr; } }
+
+    .section-head {
+      display: flex; align-items: center; gap: 1rem;
+      justify-content: space-between; margin-bottom: 1rem;
+    }
+    .section-head h2 { font-size: 1.35rem; margin: 0; }
+    .filter-tabs { display: flex; gap: 0.3rem; }
+    .tab {
+      background: transparent; color: var(--muted);
+      border: 1px solid var(--line); border-radius: 0.4rem;
+      padding: 0.3rem 0.7rem; cursor: pointer; font: inherit; font-size: 0.78rem;
+    }
+    .tab[aria-pressed="true"] { background: rgba(245, 158, 11, 0.1); color: var(--accent); border-color: var(--accent); }
+    .cta {
+      padding: 0.4rem 0.85rem; border-radius: 0.4rem;
+      background: var(--accent); color: var(--bg); border: none;
+      cursor: pointer; font: inherit; font-size: 0.85rem; font-weight: 600;
+    }
+    .cta:hover { filter: brightness(1.1); }
+
+    .logs-list, .lists-list { display: flex; flex-direction: column; gap: 0.5rem; }
+    .empty { color: var(--dim); text-align: center; padding: 2rem 1rem; font-style: italic; }
+
+    .log-row {
+      display: grid; grid-template-columns: auto 1fr auto auto; gap: 0.75rem; align-items: center;
+      padding: 0.85rem 1rem; border: 1px solid var(--line); border-radius: 0.5rem;
+      background: var(--bg-2); transition: all 100ms ease;
+    }
+    .log-row:hover { border-color: var(--dim); }
+    .log-row a { color: var(--fg); font-weight: 600; }
+    .log-row .meta { color: var(--dim); font-size: 0.8rem; }
+    .log-row .status { font-size: 0.78rem; padding: 0.18rem 0.55rem; border-radius: 999px; text-transform: capitalize; }
+    .log-row .status.planned { background: rgba(163,163,163,0.15); color: var(--muted); }
+    .log-row .status.consuming { background: rgba(245, 158, 11, 0.15); color: var(--accent); }
+    .log-row .status.done { background: rgba(52, 211, 153, 0.15); color: #34d399; }
+
+    .list-card {
+      display: block; padding: 1rem 1.25rem;
+      border: 1px solid var(--line); border-radius: 0.6rem;
+      background: var(--bg-2); color: var(--fg);
+    }
+    .list-card:hover { border-color: var(--accent); text-decoration: none; }
+    .list-card-title { font-weight: 600; margin-bottom: 0.2rem; }
+    .list-card-meta { color: var(--dim); font-size: 0.8rem; }
+  </style>
+
+  <script>
+    import { listLogs, removeLog, listLists, createList, UnauthorizedError, type LogStatus, type ListKind, LIST_KIND_LABELS } from "../lib/viewer-state";
+
+    interface SeedWork { slug: string; title: string; year: number | null; medium: string }
+
+    const logsBox = document.getElementById("logs-list");
+    if (!logsBox) {
+      // signed out — page server-rendered the CTA, no script needed
+    } else {
+      const listsBox = document.getElementById("lists-list")!;
+      const works: SeedWork[] = JSON.parse(logsBox.dataset.works || "[]");
+      const worksBySlug = new Map(works.map((w) => [w.slug, w]));
+      let currentFilter: LogStatus | "all" = "all";
+
+      function escape(s: string): string {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      async function renderLogs() {
+        try {
+          const logs = (await listLogs())
+            .filter((log) => currentFilter === "all" || log.status === currentFilter);
+          if (logs.length === 0) {
+            logsBox.innerHTML = `<p class="empty">${
+              currentFilter === "all"
+                ? `No logs yet. <a href="/explore">Explore</a> and tap "Log" on a work.`
+                : "Nothing here in this filter."
+            }</p>`;
+            return;
+          }
+          logsBox.innerHTML = logs.map((log) => {
+            const w = worksBySlug.get(log.workSlug);
+            if (!w) return "";
+            return `
+              <div class="log-row">
+                <span class="badge">${escape(w.medium)}</span>
+                <a href="/work/${escape(w.slug)}">${escape(w.title)}</a>
+                <span class="status ${escape(log.status)}">${escape(log.status)}</span>
+                <button type="button" data-remove="${escape(w.slug)}" class="log-btn" style="background:transparent;color:var(--dim);border:none;cursor:pointer;padding:0.3rem 0.6rem;">×</button>
+              </div>`;
+          }).join("");
+          logsBox.querySelectorAll<HTMLButtonElement>("[data-remove]").forEach((btn) =>
+            btn.addEventListener("click", async () => { await removeLog(btn.dataset.remove!); renderLogs(); }),
+          );
+        } catch (e) {
+          if (e instanceof UnauthorizedError) location.href = "/signin?return=/me";
+        }
+      }
+
+      async function renderLists() {
+        try {
+          const lists = await listLists();
+          if (lists.length === 0) {
+            listsBox.innerHTML = `<p class="empty">No lists yet. Create one to organize your viewing path or champion a movement.</p>`;
+            return;
+          }
+          listsBox.innerHTML = lists.map((l) => `
+            <a href="/lists/${escape(l.id)}" class="list-card">
+              <div class="list-card-title">${escape(l.title)}</div>
+              <div class="list-card-meta">${escape(LIST_KIND_LABELS[l.kind])} · ${l.itemCount} item${l.itemCount === 1 ? "" : "s"}</div>
+            </a>`).join("");
+        } catch (e) {
+          if (e instanceof UnauthorizedError) location.href = "/signin?return=/me";
+        }
+      }
+
+      document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          document.querySelectorAll<HTMLButtonElement>(".tab").forEach((t) => t.setAttribute("aria-pressed", "false"));
+          tab.setAttribute("aria-pressed", "true");
+          currentFilter = tab.dataset.filter as typeof currentFilter;
+          renderLogs();
+        });
+      });
+
+      document.getElementById("new-list-btn")!.addEventListener("click", async () => {
+        const title = window.prompt("List title?");
+        if (!title || !title.trim()) return;
+        const kindInput = window.prompt("Kind? recs / movement / group / path", "recs");
+        const kind: ListKind = (["recs", "movement", "group", "path"].includes(kindInput || "") ? kindInput : "recs") as ListKind;
+        await createList({ title: title.trim(), kind });
+        renderLists();
+      });
+
+      window.addEventListener("masparklit:state-change", () => { renderLogs(); renderLists(); });
+      renderLogs();
+      renderLists();
+    }
+  </script>
+</Base>
