@@ -1,0 +1,260 @@
+---
+import type { GraphNode, GraphEdge } from "../lib/db";
+
+interface Props {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  centerId: string;
+  height?: string;
+}
+
+const { nodes, edges, centerId, height = "min(70vh, 640px)" } = Astro.props;
+const data = JSON.stringify({ nodes, edges, centerId });
+---
+
+<div class="lineage-wrap" style={`--lineage-h:${height};`}>
+  <div id="lineage-graph" data-graph={data}></div>
+  <aside id="lineage-panel" class="lineage-panel">
+    <p class="lineage-panel__hint">Click an edge to read the theory. Click a node to navigate.</p>
+  </aside>
+</div>
+
+<style>
+  .lineage-wrap {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    margin-top: 1.5rem;
+  }
+  @media (min-width: 900px) {
+    .lineage-wrap {
+      grid-template-columns: 2fr 1fr;
+    }
+  }
+  #lineage-graph {
+    height: var(--lineage-h);
+    border: 1px solid #1f1f1f;
+    border-radius: 1rem;
+    background:
+      radial-gradient(ellipse at top, rgba(245, 158, 11, 0.04), transparent 60%),
+      #0a0a0a;
+  }
+  .lineage-panel {
+    border: 1px solid #1f1f1f;
+    border-radius: 1rem;
+    background: #0a0a0a;
+    padding: 1.25rem;
+    color: #d4d4d4;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    min-height: 200px;
+    overflow-y: auto;
+    max-height: var(--lineage-h);
+  }
+  .lineage-panel :global(h3) {
+    font-size: 1rem;
+    margin: 0 0 0.5rem;
+    color: #f5f5f5;
+    letter-spacing: -0.01em;
+  }
+  .lineage-panel :global(.tag) {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.1);
+    color: #f59e0b;
+    font-size: 0.75rem;
+    margin-right: 0.35rem;
+    text-transform: lowercase;
+    letter-spacing: 0.04em;
+  }
+  .lineage-panel :global(.confidence) {
+    color: #737373;
+    font-size: 0.78rem;
+    margin-left: 0.25rem;
+  }
+  .lineage-panel :global(p) {
+    margin: 0 0 0.75rem;
+  }
+  .lineage-panel__hint {
+    color: #737373;
+    font-style: italic;
+  }
+</style>
+
+<script>
+  import cytoscape from "cytoscape";
+  // @ts-ignore — types missing
+  import dagre from "cytoscape-dagre";
+  cytoscape.use(dagre);
+
+  type GraphData = {
+    nodes: Array<{ id: string; slug: string; title: string; medium: string; year: number | null }>;
+    edges: Array<{ id: string; source: string; target: string; type: string; title: string; theoryHtml: string | null }>;
+    centerId: string;
+  };
+
+  const mountId = "lineage-graph";
+  const panelId = "lineage-panel";
+
+  function mount() {
+    const el = document.getElementById(mountId);
+    const panel = document.getElementById(panelId);
+    if (!el || !panel) return;
+    const raw = el.getAttribute("data-graph");
+    if (!raw) return;
+    const data: GraphData = JSON.parse(raw);
+
+    const mediumColor: Record<string, string> = {
+      film: "#f59e0b",
+      book: "#a78bfa",
+      game: "#22d3ee",
+      tv: "#fb7185",
+      music: "#34d399",
+      comic: "#fbbf24",
+      art: "#f472b6",
+      essay: "#94a3b8",
+      poem: "#94a3b8",
+      play: "#fda4af",
+      movement: "#e879f9",
+    };
+
+    const cy = cytoscape({
+      container: el,
+      elements: [
+        ...data.nodes.map((n) => ({
+          group: "nodes" as const,
+          data: { id: n.id, label: n.title, year: n.year ?? "", medium: n.medium, slug: n.slug, title: n.title },
+          classes: n.id === data.centerId ? "center" : undefined,
+        })),
+        ...data.edges.map((e) => ({
+          group: "edges" as const,
+          data: { id: e.id, source: e.source, target: e.target, type: e.type, title: e.title, theoryHtml: e.theoryHtml ?? "" },
+        })),
+      ],
+      style: [
+        {
+          selector: "node",
+          style: {
+            shape: "round-rectangle",
+            "background-color": (ele: any) => mediumColor[ele.data("medium")] ?? "#737373",
+            "background-opacity": 0.18,
+            "border-width": 1.5,
+            "border-color": (ele: any) => mediumColor[ele.data("medium")] ?? "#737373",
+            "border-opacity": 0.7,
+            label: "data(label)",
+            color: "#f5f5f5",
+            "font-family": "ui-sans-serif, system-ui, sans-serif",
+            "font-size": "13px",
+            "font-weight": "600",
+            "text-wrap": "wrap",
+            "text-max-width": "150px",
+            "text-valign": "center",
+            "text-halign": "center",
+            padding: "10px",
+            width: (ele: any) => Math.max(120, Math.min(180, String(ele.data("label") ?? "").length * 7.2 + 28)),
+            height: (ele: any) => {
+              const text = String(ele.data("label") ?? "");
+              const lines = Math.max(1, Math.ceil(text.length / 18));
+              return Math.max(40, lines * 18 + 16);
+            },
+          },
+        },
+        {
+          selector: "node.center",
+          style: {
+            "background-opacity": 0.45,
+            "border-width": 3,
+            "border-opacity": 1,
+            "overlay-color": (ele: any) => mediumColor[ele.data("medium")] ?? "#f59e0b",
+            "overlay-opacity": 0.18,
+            "overlay-padding": 10,
+            "z-index": 10,
+            "font-weight": "700",
+          },
+        },
+        {
+          selector: "node:selected",
+          style: { "border-color": "#ffffff", "border-width": 2.5 },
+        },
+        {
+          selector: "edge",
+          style: {
+            width: 1.5,
+            "line-color": "#404040",
+            "target-arrow-color": "#525252",
+            "target-arrow-shape": "triangle-backcurve",
+            "curve-style": "bezier",
+            "arrow-scale": 1.2,
+            opacity: 0.75,
+          },
+        },
+        {
+          selector: "edge:selected",
+          style: { "line-color": "#f59e0b", "target-arrow-color": "#f59e0b", width: 2.5, opacity: 1 },
+        },
+      ],
+      layout: {
+        // @ts-ignore — dagre layout
+        name: "dagre",
+        rankDir: "LR",
+        nodeSep: 30,
+        rankSep: 80,
+        animate: false,
+      } as any,
+      minZoom: 0.3,
+      maxZoom: 2.5,
+    });
+
+    function showCenter() {
+      const center = data.nodes.find((n) => n.id === data.centerId);
+      if (!center) return;
+      panel.innerHTML = `
+        <h3>${escape(center.title)}</h3>
+        <p><span class="tag">${escape(center.medium)}</span>${center.year ? `<span class="confidence">${center.year}</span>` : ""}</p>
+        <p class="lineage-panel__hint">Click an edge to read the connection theory.</p>
+      `;
+    }
+
+    cy.on("tap", "edge", (evt) => {
+      const e = evt.target;
+      const sourceTitle = e.source().data("label");
+      const targetTitle = e.target().data("label");
+      panel.innerHTML = `
+        <h3>${escape(sourceTitle)} → ${escape(targetTitle)}</h3>
+        <p><span class="tag">${escape(e.data("type"))}</span></p>
+        ${e.data("theoryHtml") || "<p class=\"lineage-panel__hint\">No theory written yet.</p>"}
+      `;
+    });
+
+    cy.on("tap", "node", (evt) => {
+      const n = evt.target;
+      const slug = n.data("slug");
+      if (slug && n.id() !== data.centerId) {
+        window.location.href = `/work/${slug}`;
+      }
+    });
+
+    cy.on("tap", (evt) => {
+      if (evt.target === cy) showCenter();
+    });
+
+    showCenter();
+    cy.fit(undefined, 40);
+  }
+
+  function escape(s: string): string {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mount);
+  } else {
+    mount();
+  }
+</script>

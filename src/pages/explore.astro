@@ -1,0 +1,64 @@
+---
+import Base from "../layouts/Base.astro";
+import WorkCard from "../components/WorkCard.astro";
+import { getAllWorks, enrichWorks } from "../lib/db";
+
+const works = enrichWorks(getAllWorks());
+const groupedByMedium = new Map<string, typeof works>();
+for (const w of works) {
+  const k = w.medium;
+  if (!groupedByMedium.has(k)) groupedByMedium.set(k, []);
+  groupedByMedium.get(k)!.push(w);
+}
+const orderedMediums = [...groupedByMedium.keys()].sort();
+const totalConnections = works.reduce((acc, w) => acc + w.inboundCount + w.outboundCount, 0) / 2;
+---
+
+<Base title="Explore — Masparklit">
+  <main>
+    <header class="explore-head">
+      <h1 class="page-title">Explore</h1>
+      <p class="page-subtitle">
+        {works.length} works across {orderedMediums.length} mediums, ~{Math.round(totalConnections)} connections.
+        Click any card to follow the lineage.
+      </p>
+    </header>
+
+    {orderedMediums.map((medium) => {
+      const items = groupedByMedium.get(medium)!;
+      return (
+        <section class="medium-section">
+          <div class="medium-head">
+            <h2 class="medium-title">{medium}</h2>
+            <span class="medium-count">{items.length} {items.length === 1 ? "work" : "works"}</span>
+          </div>
+          <div class="cards-grid">
+            {items.map((w, i) => <WorkCard work={w} size="md" index={i} />)}
+          </div>
+        </section>
+      );
+    })}
+  </main>
+
+  <style>
+    .explore-head { margin-bottom: 2rem; max-width: 640px; }
+    .medium-section { margin-bottom: 2.5rem; }
+    .medium-head {
+      display: flex; align-items: baseline; gap: 0.85rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .medium-title {
+      font-size: 0.92rem; font-weight: 700;
+      margin: 0; text-transform: uppercase; letter-spacing: 0.1em;
+      color: var(--fg);
+    }
+    .medium-count { color: var(--dim); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+      gap: 0.8rem;
+    }
+  </style>
+</Base>
